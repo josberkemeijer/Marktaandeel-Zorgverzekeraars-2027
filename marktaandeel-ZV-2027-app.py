@@ -71,7 +71,7 @@ def voorbeeld(tekst: str) -> None:
 # =========================================================
 # 1. Titel + korte handleiding
 # =========================================================
-st.title("🏥 Zorgverzekeraars Marktaandeel Model 2027")
+st.title("🏥Simulatiemodel Marktaandeel Zorgverzekeraars 2027")
 
 st.markdown("""
 <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px;
