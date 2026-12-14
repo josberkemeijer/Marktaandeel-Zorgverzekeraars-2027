@@ -49,15 +49,6 @@ st.markdown("""
         color: #065f46;
         margin-bottom: 12px;
     }
-    .disclaimer-box {
-        background-color: #fef2f2;
-        border-left: 4px solid #dc2626;
-        padding: 10px 14px;
-        border-radius: 6px;
-        font-size: 0.82rem;
-        color: #7f1d1d;
-        margin-bottom: 12px;
-    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -75,10 +66,6 @@ def uitleg(tekst: str) -> None:
 
 def voorbeeld(tekst: str) -> None:
     st.markdown(f'<div class="voorbeeld-box">{tekst}</div>', unsafe_allow_html=True)
-
-
-def disclaimer(tekst: str) -> None:
-    st.markdown(f'<div class="disclaimer-box">{tekst}</div>', unsafe_allow_html=True)
 
 
 def fig_naar_dict(fig: go.Figure) -> dict:
@@ -427,7 +414,6 @@ fig_wf = go.Figure(go.Waterfall(
 fig_wf.update_layout(yaxis_title="Aantal verzekerden",
                      margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
 
-# Gevoeligheidsanalyse
 betas = np.linspace(0.02, 0.35, 15)
 records = []
 for b in betas:
@@ -567,6 +553,20 @@ export_data = {
 
 payload_json = json.dumps(export_data, ensure_ascii=False).replace("</", "<\\/")
 
+# Disclaimer-tekst voor de PDF — GEEN apostroffen, om JS-stringbreuk te voorkomen
+DISCLAIMER_PDF = (
+    "Dit rapport is ontwikkeld met behulp van DeepSeek als AI-assistent. "
+    "De auteur heeft de actuariële logica niet volledig gevalideerd en de "
+    "scenario s niet uitvoerig getest. De applicatie en de daarin getoonde "
+    "uitkomsten zijn uitsluitend bedoeld voor educatieve en communicatieve "
+    "doeleinden. Het model is indicatief en vormt op geen enkele wijze een "
+    "voorspelling, advies of aanbeveling. De auteur aanvaardt geen enkele "
+    "aansprakelijkheid voor directe of indirecte schade, verliezen of gevolgen "
+    "die voortvloeien uit het gebruik van deze applicatie, de daarin getoonde "
+    "uitkomsten of de daaraan ontleende interpretaties. Gebruik van de "
+    "applicatie is geheel voor eigen risico."
+)
+
 export_html = f"""
 <!DOCTYPE html>
 <html>
@@ -599,6 +599,7 @@ export_html = f"""
 
 <script>
 const DATA = {payload_json};
+const DISCLAIMER_PDF = {json.dumps(DISCLAIMER_PDF)};
 const $status = document.getElementById('status');
 let FONT_NAME = 'helvetica';
 
@@ -743,10 +744,8 @@ async function renderAllChartsToPng() {{
         try {{
             const rawLayout = (ch.spec && ch.spec.layout) ? JSON.parse(JSON.stringify(ch.spec.layout)) : {{}};
             const layout = Object.assign({{}}, rawLayout, {{
-                width: 900,
-                height: 450,
-                paper_bgcolor: '#ffffff',
-                plot_bgcolor: '#ffffff',
+                width: 900, height: 450,
+                paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
                 font: {{ family: 'Arial, sans-serif', size: 12, color: '#1e293b' }},
                 margin: {{ l: 65, r: 35, t: 35, b: 55 }},
             }});
@@ -969,16 +968,7 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
 
         y += 4;
         y = drawSubHeader(doc, 'Disclaimer', y);
-        y = drawBody(doc,
-            'Dit rapport is ontwikkeld met behulp van DeepSeek als AI-assistent. De auteur ' +
-            'heeft de actuariële logica niet volledig gevalideerd en de scenario\'s niet ' +
-            'uitvoerig getest. De applicatie en de daarin getoonde uitkomsten zijn uitsluitend ' +
-            'bedoeld voor educatieve en communicatieve doeleinden. Het model is indicatief en ' +
-            'vormt op geen enkele wijze een voorspelling, advies of aanbeveling. De auteur ' +
-            'aanvaardt geen enkele aansprakelijkheid voor directe of indirecte schade, verliezen ' +
-            'of gevolgen die voortvloeien uit het gebruik van deze applicatie, de daarin getoonde ' +
-            'uitkomsten of de daaraan ontleende interpretaties. Gebruik van de applicatie is ' +
-            'geheel voor eigen risico.', y, 170);
+        y = drawBody(doc, DISCLAIMER_PDF, y, 170);
 
         const totalPages = doc.internal.getNumberOfPages();
         for (let i = 1; i <= totalPages; i++) {{
@@ -1057,67 +1047,57 @@ components.html(export_html, height=85)
 
 
 # =========================================================
-# 10. Klikbare modeltoelichting
+# 10. Klikbare links: "Over het model" en "Disclaimer"
 # =========================================================
 st.markdown("---")
 
-with st.popover("ℹ️ Over het model — klik voor toelichting"):
-    if fusie_vgz_onvz:
-        st.markdown(
-            f"🔗 **ONVZ is per 1-1-2027 opgegaan in VGZ.** Voor een zuivere vergelijking "
-            f"zijn de 2026-cijfers van ONVZ ({nl_int(onvz_deelportefeuille)} verzekerden) "
-            f"bij VGZ opgeteld. ONVZ verschijnt daarom niet als aparte speler."
-        )
-        st.markdown("---")
-    st.markdown("""
-### Hoe werkt het model?
-
-Het model simuleert de verschuiving van marktaandelen tussen zorgverzekeraars in 2027
-met een **Multinomial Logit (MNL)**-keuzemodel.
-
-**Stap 1 — Effectieve premie**
-`Eff_Premie = gewicht_budget × Budgetpolis + (1 − gewicht_budget) × Hoofdpools`
-
-**Stap 2 — Overstapkans (churn)**
-`overstapkans = basis_overstapkans + schrik_effect × (relatieve_stijging / 10)`
-
-**Stap 3 — Instroom via softmax**
-`Utility = −β × Eff_Premie_2027 + γ × Service_Score + δ × log(omvang)`
-
-**Stap 4 — Eindstand 2027**
-`Verzekerden_2027 = blijvers + instroom`
-
-### Belangrijke aannames en beperkingen
-- **ONVZ is bij een actieve fusie in beide jaren bij VGZ opgeteld** — anders zou de
-  vergelijking 2026 vs. 2027 vertekend zijn door de fusie in plaats van door gedrag.
-- **MNL veronderstelt IIA** (onafhankelijkheid van irrelevante alternatieven).
-- **Bekendheid = log(omvang)** is een proxy; regionale merken kunnen worden onderschat.
-- **Eén vaste β voor alle overstappers** — segmentatie ontbreekt.
-- **Geen dynamisch evenwicht**: verzekeraars reageren niet op verlies met nieuwe premies.
-- **Churn is deels deterministisch**: lineaire optelling van effecten.
-
-### Conclusie
-Het model is **geschikt voor scenarioverkenning en communicatie**, niet voor precieze
-voorspellingen. Lees de uitkomsten als **indicatief**.
-""")
-
-# =========================================================
-# 11. Disclaimer — nieuw toegevoegd
-# =========================================================
-st.markdown("---")
-disclaimer(
-    "⚠️ <b>Disclaimer:</b> Dit project is ontwikkeld met behulp van DeepSeek als "
-    "AI-assistent. De auteur heeft de actuariële logica niet volledig gevalideerd "
-    "en de scenario's niet uitvoerig getest. Deze applicatie en de daarin getoonde "
-    "uitkomsten zijn uitsluitend bedoeld voor educatieve en communicatieve "
-    "doeleinden. Het model is indicatief en vormt op geen enkele wijze een "
-    "voorspelling, advies of aanbeveling — niet voor beleggingen, niet voor "
-    "verzekeringen en niet voor enige andere financiële of juridische beslissing. "
-    "De auteur aanvaardt <b>geen enkele aansprakelijkheid</b> voor directe of "
-    "indirecte schade, verliezen of gevolgen die voortvloeien uit het gebruik "
-    "van deze applicatie, de daarin getoonde uitkomsten of de daaraan ontleende "
-    "interpretaties. Gebruik van de applicatie is geheel voor eigen risico."
+# Pas deze URL aan naar jouw eigen GitHub-repository
+GITHUB_README_URL = (
+    "https://github.com/<jouw-gebruikersnaam>/marktaandeel-zorgverzekeraars-2027#readme"
 )
+
+col_info, col_disc = st.columns(2)
+
+with col_info:
+    st.link_button(
+        "ℹ️ Over het model",
+        GITHUB_README_URL,
+        use_container_width=True,
+        help="Opent de README op GitHub in een nieuw tabblad.",
+    )
+
+with col_disc:
+    with st.popover("⚠️ Disclaimer", use_container_width=True):
+        st.markdown("""
+### Disclaimer
+
+Dit project is ontwikkeld met behulp van **DeepSeek** als AI-assistent.
+De auteur heeft de actuariële logica **niet volledig gevalideerd** en de
+scenario's **niet uitvoerig getest**.
+
+**Algemene disclaimer**
+
+Deze applicatie en de daarin getoonde uitkomsten zijn uitsluitend bedoeld
+voor educatieve en communicatieve doeleinden. Het model is indicatief en
+vormt op geen enkele wijze een voorspelling, advies of aanbeveling — niet
+voor beleggingen, niet voor verzekeringen en niet voor enige andere
+financiële of juridische beslissing.
+
+De auteur aanvaardt **geen enkele aansprakelijkheid** voor directe of
+indirecte schade, verliezen of gevolgen die voortvloeien uit het gebruik
+van deze applicatie, de daarin getoonde uitkomsten of de daaraan ontleende
+interpretaties. Gebruik van de applicatie is geheel voor eigen risico.
+
+De applicatie is geen officieel product van enige zorgverzekeraar,
+toezichthouder of overheidsinstantie. Genoemde merk- en handelsnamen zijn
+eigendom van hun respectieve eigenaren en worden uitsluitend gebruikt ter
+identificatie.
+
+Aan de juistheid, volledigheid of actualiteit van de gebruikte gegevens en
+berekeningen kunnen geen rechten worden ontleend. De auteur behoudt zich het
+recht voor de applicatie op elk moment en zonder voorafgaande kennisgeving
+te wijzigen, aan te passen of te verwijderen.
+""")
 
 st.caption(
     "Model: Multinomial Logit met gewogen effectieve premie, service-score en bekendheid. "
