@@ -112,7 +112,7 @@ df_ruw = get_base_data()
 
 
 # =========================================================
-# 3. Zijbalk — met duidelijke uitleg per slider
+# 3. Zijbalk
 # =========================================================
 st.sidebar.header("🎛️ Simulatie-instellingen")
 
@@ -252,7 +252,7 @@ df = df_gehergroepeerd[["Concern", "Verzekerden_2026", "Marktaandeel_2026"]].mer
 
 
 # =========================================================
-# 5b. Live-uitleg schrik-effect met het werkelijke marktgemiddelde
+# 5b. Live-uitleg schrik-effect
 # =========================================================
 _eff_2026 = gewicht_budget * df["Budget_2026"] + (1 - gewicht_budget) * df["Hoofd_2026"]
 _eff_2027 = gewicht_budget * df["Budget_2027"] + (1 - gewicht_budget) * df["Hoofd_2027"]
@@ -561,4 +561,285 @@ export_data = {
         "prijsgevoeligheid": prijsgevoeligheid,
         "gewicht_budget_pct": round(gewicht_budget * 100),
         "schrik_effect_pct": schrik_effect_pct,
-        "gewicht_service_pct": gewicht_service_pct
+        "gewicht_service_pct": gewicht_service_pct,
+        "fusie_vgz_onvz": bool(fusie_vgz_onvz),
+        "onvz_churn_extra": onvz_churn_extra,
+        "bevolkingsgroei_pct": bevolkingsgroei_pct,
+        "onvz_deelportefeuille": int(onvz_deelportefeuille),
+    },
+    "kpi": {
+        "totaal_2027": int(resultaat["Verzekerden_2027"].sum()),
+        "overstappers": totaal_overstappers,
+        "winnaar": {
+            "naam": str(grootste_winnaar["Concern"]),
+            "aandeel": round(float(grootste_winnaar["Marktaandeel_2027"]), 2),
+            "mutatie": int(grootste_winnaar["Netto_Mutatie"]),
+            "pp": round(float(grootste_winnaar["Verschil_Procentpunt"]), 2),
+        },
+        "verliezer": {
+            "naam": str(grootste_verliezer["Concern"]),
+            "aandeel": round(float(grootste_verliezer["Marktaandeel_2027"]), 2),
+            "mutatie": int(grootste_verliezer["Netto_Mutatie"]),
+            "pp": round(float(grootste_verliezer["Verschil_Procentpunt"]), 2),
+        },
+    },
+    "rows": tabel_export.to_dict(orient="records"),
+    "columns": list(tabel_export.columns),
+}
+
+payload_json = json.dumps(export_data, ensure_ascii=False)
+
+export_html = f"""
+<div style="font-family: system-ui, -apple-system, sans-serif;">
+  <button id="btn-pdf" style="
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      color: white; border: none; padding: 12px 22px; border-radius: 8px;
+      font-size: 15px; font-weight: 600; cursor: pointer; margin-right: 10px;
+      box-shadow: 0 2px 6px rgba(14,165,233,0.3);">
+    ⬇️ Download PDF-rapport
+  </button>
+  <button id="btn-xlsx" style="
+      background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+      color: white; border: none; padding: 12px 22px; border-radius: 8px;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(22,163,74,0.3);">
+    ⬇️ Download Excel-bestand
+  </button>
+  <span id="status" style="margin-left: 14px; color: #64748b; font-size: 13px;"></span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const DATA = {payload_json};
+const $status = document.getElementById('status');
+
+function fmtInt(n) {{
+    return new Intl.NumberFormat('nl-NL').format(Math.round(n));
+}}
+function fmtMoney(n) {{
+    return '€ ' + new Intl.NumberFormat('nl-NL', {{minimumFractionDigits:2, maximumFractionDigits:2}}).format(n);
+}}
+
+document.getElementById('btn-pdf').addEventListener('click', () => {{
+    try {{
+        $status.textContent = 'PDF wordt gegenereerd...';
+        const {{ jsPDF }} = window.jspdf;
+        const doc = new jsPDF({{ orientation: 'portrait', unit: 'mm', format: 'a4' }});
+
+        doc.setFontSize(20);
+        doc.setTextColor(12, 74, 110);
+        doc.text('Zorgverzekeraars Marktaandeel Model 2027', 14, 20);
+
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        doc.text('Rapport gegenereerd op ' + DATA.generated_at, 14, 26);
+
+        let y = 34;
+        if (DATA.params.fusie_vgz_onvz) {{
+            doc.setFillColor(254, 243, 199);
+            doc.rect(14, y - 5, 182, 14, 'F');
+            doc.setTextColor(120, 53, 15);
+            doc.setFontSize(9);
+            const fusieText = 'ONVZ is per 1-1-2027 opgegaan in VGZ. De 2026-cijfers van ONVZ (' +
+                fmtInt(DATA.params.onvz_deelportefeuille) + ' verzekerden) zijn bij VGZ opgeteld.';
+            doc.text(doc.splitTextToSize(fusieText, 178), 18, y);
+            y += 16;
+        }}
+
+        doc.setTextColor(3, 105, 161);
+        doc.setFontSize(13);
+        doc.text('Samenvatting', 14, y);
+        y += 6;
+
+        doc.autoTable({{
+            startY: y,
+            head: [['Parameter', 'Waarde']],
+            body: [
+                ['Totaal verzekerden 2027', fmtInt(DATA.kpi.totaal_2027)],
+                ['Overstappercentage', DATA.params.overstap_pct.toFixed(1) + '%'],
+                ['Grootste groeier', DATA.kpi.winnaar.naam + ' (+' + fmtInt(DATA.kpi.winnaar.mutatie) + ', ' + (DATA.kpi.winnaar.pp > 0 ? '+' : '') + DATA.kpi.winnaar.pp.toFixed(2) + '%-pt)'],
+                ['Grootste daler', DATA.kpi.verliezer.naam + ' (' + fmtInt(DATA.kpi.verliezer.mutatie) + ', ' + (DATA.kpi.verliezer.pp > 0 ? '+' : '') + DATA.kpi.verliezer.pp.toFixed(2) + '%-pt)'],
+                ['Prijsgevoeligheid β', DATA.params.prijsgevoeligheid.toFixed(2)],
+                ['Focus budgetpolis', DATA.params.gewicht_budget_pct + '%'],
+                ['Schrik-effect', DATA.params.schrik_effect_pct + '%'],
+                ['Belang service', DATA.params.gewicht_service_pct + '%'],
+                ['Fusie ONVZ → VGZ', DATA.params.fusie_vgz_onvz ? 'Ja' : 'Nee'],
+                ['Bevolkingsgroei', (DATA.params.bevolkingsgroei_pct > 0 ? '+' : '') + DATA.params.bevolkingsgroei_pct.toFixed(1) + '%'],
+            ],
+            theme: 'grid',
+            headStyles: {{ fillColor: [224, 242, 254], textColor: [12, 74, 110], fontStyle: 'bold' }},
+            styles: {{ fontSize: 9, cellPadding: 2 }},
+            columnStyles: {{ 0: {{ fontStyle: 'bold', fillColor: [240, 249, 255] }} }},
+            margin: {{ left: 14, right: 14 }},
+        }});
+
+        doc.addPage();
+        doc.setTextColor(3, 105, 161);
+        doc.setFontSize(13);
+        doc.text('Detailoverzicht per concern', 14, 20);
+
+        const body = DATA.rows.map(r => [
+            r.Concern,
+            fmtInt(r.Verzekerden_2026),
+            fmtInt(r.Verzekerden_2027),
+            r.Marktaandeel_2026.toFixed(2) + '%',
+            r.Marktaandeel_2027.toFixed(2) + '%',
+            (r.Verschil_Procentpunt > 0 ? '+' : '') + r.Verschil_Procentpunt.toFixed(2),
+            (r.Netto_Mutatie > 0 ? '+' : '') + fmtInt(r.Netto_Mutatie),
+            fmtMoney(r.Eff_Premie_2027),
+            (r.Premie_Stijging > 0 ? '+' : '') + fmtMoney(r.Premie_Stijging),
+        ]);
+
+        doc.autoTable({{
+            startY: 26,
+            head: [['Concern', 'Verz. 2026', 'Verz. 2027', 'Aand. 2026', 'Aand. 2027', 'Δ %-pt', 'Netto mut.', 'Eff. premie', 'Premie stijg.']],
+            body: body,
+            theme: 'striped',
+            headStyles: {{ fillColor: [14, 165, 233], textColor: 255, fontStyle: 'bold', fontSize: 8 }},
+            styles: {{ fontSize: 7.5, cellPadding: 1.5 }},
+            columnStyles: {{
+                1: {{ halign: 'right' }}, 2: {{ halign: 'right' }},
+                3: {{ halign: 'right' }}, 4: {{ halign: 'right' }},
+                5: {{ halign: 'right' }}, 6: {{ halign: 'right' }},
+                7: {{ halign: 'right' }}, 8: {{ halign: 'right' }},
+            }},
+            margin: {{ left: 14, right: 14 }},
+        }});
+
+        const pageCount = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pageCount; i++) {{
+            doc.setPage(i);
+            doc.setFontSize(7);
+            doc.setTextColor(148, 163, 184);
+            doc.text(
+                'Model: Multinomial Logit. Resultaten zijn indicatief en geen beleggings- of verzekeringsadvies.',
+                14, 290
+            );
+            doc.text('Pagina ' + i + ' van ' + pageCount, 196, 290, {{ align: 'right' }});
+        }}
+
+        doc.save('marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.pdf');
+        $status.textContent = '✅ PDF gedownload.';
+    }} catch (err) {{
+        $status.textContent = '❌ Fout bij PDF: ' + err.message;
+        console.error(err);
+    }}
+}});
+
+document.getElementById('btn-xlsx').addEventListener('click', () => {{
+    try {{
+        $status.textContent = 'Excel wordt gegenereerd...';
+        const wb = XLSX.utils.book_new();
+
+        const kpiData = [
+            ['Parameter', 'Waarde'],
+            ['Totaal verzekerden 2027', DATA.kpi.totaal_2027],
+            ['Overstappercentage (%)', DATA.params.overstap_pct],
+            ['Prijsgevoeligheid β', DATA.params.prijsgevoeligheid],
+            ['Focus budgetpolis (%)', DATA.params.gewicht_budget_pct],
+            ['Schrik-effect (%)', DATA.params.schrik_effect_pct],
+            ['Belang service (%)', DATA.params.gewicht_service_pct],
+            ['Fusie ONVZ → VGZ', DATA.params.fusie_vgz_onvz ? 'Ja' : 'Nee'],
+            ['Extra ONVZ-overstap (%)', DATA.params.onvz_churn_extra],
+            ['Bevolkingsgroei (%)', DATA.params.bevolkingsgroei_pct],
+            [''],
+            ['Grootste groeier', DATA.kpi.winnaar.naam],
+            ['  Marktaandeel 2027 (%)', DATA.kpi.winnaar.aandeel],
+            ['  Netto mutatie', DATA.kpi.winnaar.mutatie],
+            ['  Verschil (%-pt)', DATA.kpi.winnaar.pp],
+            ['Grootste daler', DATA.kpi.verliezer.naam],
+            ['  Marktaandeel 2027 (%)', DATA.kpi.verliezer.aandeel],
+            ['  Netto mutatie', DATA.kpi.verliezer.mutatie],
+            ['  Verschil (%-pt)', DATA.kpi.verliezer.pp],
+            [''],
+            ['Rapport gegenereerd op', DATA.generated_at],
+        ];
+        const wsKpi = XLSX.utils.aoa_to_sheet(kpiData);
+        wsKpi['!cols'] = [{{ wch: 30 }}, {{ wch: 20 }}];
+        XLSX.utils.book_append_sheet(wb, wsKpi, 'Samenvatting');
+
+        const wsDetail = XLSX.utils.json_to_sheet(DATA.rows);
+        wsDetail['!cols'] = [
+            {{ wch: 20 }}, {{ wch: 14 }}, {{ wch: 14 }}, {{ wch: 12 }},
+            {{ wch: 12 }}, {{ wch: 10 }}, {{ wch: 14 }}, {{ wch: 14 }},
+            {{ wch: 14 }}, {{ wch: 14 }},
+        ];
+        XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail per concern');
+
+        const filename = 'marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.xlsx';
+        XLSX.writeFile(wb, filename);
+        $status.textContent = '✅ Excel gedownload.';
+    }} catch (err) {{
+        $status.textContent = '❌ Fout bij Excel: ' + err.message;
+        console.error(err);
+    }}
+}});
+</script>
+"""
+
+components.html(export_html, height=80)
+
+
+# =========================================================
+# 10. Klikbare modeltoelichting
+# =========================================================
+st.markdown("---")
+
+with st.popover("ℹ️ Over het model — klik voor toelichting"):
+    if fusie_vgz_onvz:
+        st.markdown(
+            f"🔗 **ONVZ is per 1-1-2027 opgegaan in VGZ.** Voor een zuivere vergelijking "
+            f"zijn de 2026-cijfers van ONVZ ({nl_int(onvz_deelportefeuille)} verzekerden) "
+            f"bij VGZ opgeteld. ONVZ verschijnt daarom niet als aparte speler."
+        )
+        st.markdown("---")
+    st.markdown("""
+### Hoe werkt het model?
+
+Het model simuleert de verschuiving van marktaandelen tussen zorgverzekeraars in 2027
+met een **Multinomial Logit (MNL)**-keuzemodel.
+
+**Stap 1 — Effectieve premie**
+`Eff_Premie = gewicht_budget × Budgetpolis + (1 − gewicht_budget) × Hoofdpools`
+
+**Stap 2 — Overstapkans (churn)**
+`overstapkans = basis_overstapkans + schrik_effect × (relatieve_stijging / 10)`
+
+- **basis_overstapkans** = de slider *Overstappercentage* (bv. 8,4%)
+- **relatieve_stijging** = hoeveel euro/maand de premiestijging van deze verzekeraar
+  boven het marktgemiddelde ligt (nooit negatief)
+- **schrik_effect** = de slider *Schrik-effect* (bv. 6%): percentage extra overstapkans
+  per €10/maand dat de stijging boven het gemiddelde ligt
+
+**Stap 3 — Instroom via softmax**
+`Utility = −β × Eff_Premie_2027 + γ × Service_Score + δ × log(omvang)`
+
+- **β** = de slider *Prijsgevoeligheid*
+- **γ** = de slider *Belang van merkkracht & service* (omgerekend: γ = %/100 × 1,5)
+- **δ** = vaste waarde 0,25 (bekendheid weegt altijd mee)
+
+De kans dat een overstapper voor verzekeraar *i* kiest is de softmax van de utility's.
+
+**Stap 4 — Eindstand 2027**
+`Verzekerden_2027 = blijvers + instroom`
+
+### Belangrijke aannames en beperkingen
+- **ONVZ is bij een actieve fusie in beide jaren bij VGZ opgeteld** — anders zou de
+  vergelijking 2026 vs. 2027 vertekend zijn door de fusie in plaats van door gedrag.
+- **MNL veronderstelt IIA** (onafhankelijkheid van irrelevante alternatieven).
+- **Bekendheid = log(omvang)** is een proxy; regionale merken kunnen worden onderschat.
+- **Eén vaste β voor alle overstappers** — segmentatie ontbreekt.
+- **Geen dynamisch evenwicht**: verzekeraars reageren niet op verlies met nieuwe premies.
+- **Churn is deels deterministisch**: lineaire optelling van effecten.
+
+### Conclusie
+Het model is **geschikt voor scenarioverkenning en communicatie**, niet voor precieze
+voorspellingen. Lees de uitkomsten als **indicatief**.
+""")
+
+st.caption(
+    "Model: Multinomial Logit met gewogen effectieve premie, service-score en bekendheid. "
+    "Resultaten zijn indicatief en geen beleggings- of verzekeringsadvies."
+)
