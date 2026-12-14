@@ -14,7 +14,7 @@ import streamlit.components.v1 as components
 # 0. Pagina-configuratie
 # =========================================================
 st.set_page_config(
-    page_title="Zorgverzekeraars Marktaandeel Model 2027",
+    page_title="Simulatiemodel Marktaandeel Zorgverzekeraars 2027",
     page_icon="🏥",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -71,7 +71,7 @@ def voorbeeld(tekst: str) -> None:
 # =========================================================
 # 1. Titel + korte handleiding
 # =========================================================
-st.title("🏥Simulatiemodel Marktaandeel Zorgverzekeraars 2027")
+st.title("🏥 Simulatiemodel Marktaandeel Zorgverzekeraars 2027")
 
 st.markdown("""
 <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px;
@@ -630,7 +630,7 @@ document.getElementById('btn-pdf').addEventListener('click', () => {{
 
         doc.setFontSize(20);
         doc.setTextColor(12, 74, 110);
-        doc.text('Zorgverzekeraars Marktaandeel Model 2027', 14, 20);
+        doc.text('Simulatiemodel Marktaandeel Zorgverzekeraars 2027', 14, 20);
 
         doc.setFontSize(9);
         doc.setTextColor(100, 116, 139);
@@ -720,7 +720,7 @@ document.getElementById('btn-pdf').addEventListener('click', () => {{
             doc.text('Pagina ' + i + ' van ' + pageCount, 196, 290, {{ align: 'right' }});
         }}
 
-        doc.save('marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.pdf');
+        doc.save('simulatiemodel_marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.pdf');
         $status.textContent = '✅ PDF gedownload.';
     }} catch (err) {{
         $status.textContent = '❌ Fout bij PDF: ' + err.message;
@@ -768,7 +768,7 @@ document.getElementById('btn-xlsx').addEventListener('click', () => {{
         ];
         XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail per concern');
 
-        const filename = 'marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.xlsx';
+        const filename = 'simulatiemodel_marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.xlsx';
         XLSX.writeFile(wb, filename);
         $status.textContent = '✅ Excel gedownload.';
     }} catch (err) {{
