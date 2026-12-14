@@ -1,7 +1,4 @@
-import ast
-import hashlib
-
-app_code = '''# =========================================================
+# =========================================================
 # IMPORT-BLOK
 # =========================================================
 import json
@@ -71,6 +68,19 @@ def voorbeeld(tekst: str) -> None:
     st.markdown(f'<div class="voorbeeld-box">{tekst}</div>', unsafe_allow_html=True)
 
 
+def fig_naar_dict(fig: go.Figure) -> dict:
+    """Veilige serialisatie van een Plotly-figuur naar een Python-dict.
+    Vermijdt NaN/Infinity-problemen van json.loads(fig.to_json())."""
+    try:
+        return json.loads(fig.to_json(), parse_constant=lambda x: None)
+    except Exception:
+        # Fallback: gebruik to_plotly_json() en vervang NaN door None
+        return json.loads(
+            json.dumps(fig.to_plotly_json(), default=str),
+            parse_constant=lambda x: None,
+        )
+
+
 # =========================================================
 # 1. Titel + korte handleiding
 # =========================================================
@@ -122,73 +132,26 @@ df_ruw = get_base_data()
 st.sidebar.header("🎛️ Simulatie-instellingen")
 
 overstap_pct = st.sidebar.slider(
-    "Overstappercentage (% van markt)",
-    min_value=3.0,
-    max_value=16.0,
-    value=8.4,
-    step=0.2,
-    format="%.1f%%",
-    help=(
-        "Percentage van ALLE verzekerden in Nederland dat in 2027 van verzekeraar wisselt. "
-        "In 2026 was dit 6,4%. Dit is de basis-overstapkans voor iedere verzekeraar."
-    ),
+    "Overstappercentage (% van markt)", 3.0, 16.0, 8.4, 0.2, format="%.1f%%",
+    help="Percentage van ALLE verzekerden dat in 2027 van verzekeraar wisselt. "
+         "In 2026 was dit 6,4%.",
 )
-
 prijsgevoeligheid = st.sidebar.slider(
-    "Prijsgevoeligheid overstappers (β)",
-    min_value=0.02,
-    max_value=0.35,
-    value=0.14,
-    step=0.01,
-    format="%.2f",
-    help=(
-        "Hoe sterk overstappers reageren op een prijsverschil. "
-        "Hoger = overstappers kiezen vaker de goedkoopste. "
-        "Bij β=0,14 weegt €1 premieverschil ongeveer als 0,14 utility-punt."
-    ),
+    "Prijsgevoeligheid overstappers (β)", 0.02, 0.35, 0.14, 0.01, format="%.2f",
+    help="Hoe sterker overstappers reageren op prijsverschillen.",
 )
-
 gewicht_budget = st.sidebar.slider(
-    "Focus op budgetpolis vs. hoofdpolis (%)",
-    min_value=0,
-    max_value=100,
-    value=45,
-    step=5,
-    format="%d%%",
-    help=(
-        "0% = overstappers vergelijken alleen de hoofdpolis; "
-        "100% = alleen de budgetpolis. De effectieve premie is een gewogen gemiddelde."
-    ),
+    "Focus op budgetpolis vs. hoofdpolis (%)", 0, 100, 45, 5, format="%d%%",
+    help="0% = alleen hoofdpolis; 100% = alleen budgetpolis.",
 ) / 100.0
-
 schrik_effect_pct = st.sidebar.slider(
-    "Schrik-effect bij premiestijging (%)",
-    min_value=0,
-    max_value=20,
-    value=6,
-    step=1,
-    format="%d%%",
-    help=(
-        "Extra overstapkans bovenop de basis, alleen voor verzekeraars die MÉÉR dan "
-        "het marktgemiddelde stijgen. De waarde is een percentage van de verzekerden "
-        "van die verzekeraar, per €10/maand dat de stijging boven het marktgemiddelde ligt. "
-        "Zie de groene uitlegbox onder de KPI's."
-    ),
+    "Schrik-effect bij premiestijging (%)", 0, 20, 6, 1, format="%d%%",
+    help="Extra overstapkans per €10/maand boven het marktgemiddelde.",
 )
 schrik_effect = schrik_effect_pct / 100.0
-
 gewicht_service_pct = st.sidebar.slider(
-    "Belang van merkkracht & service (%)",
-    min_value=0,
-    max_value=100,
-    value=37,
-    step=1,
-    format="%d%%",
-    help=(
-        "Hoeveel gewicht overstappers geven aan service-score ten opzichte van prijs. "
-        "0% = alleen prijs telt. 100% = service weegt even zwaar als een prijsverschil "
-        "van ongeveer €7/maand. (Intern: γ = percentage/100 × 1,5.)"
-    ),
+    "Belang van merkkracht & service (%)", 0, 100, 37, 1, format="%d%%",
+    help="0% = alleen prijs; 100% = service weegt even zwaar als €7/maand.",
 )
 gewicht_service = (gewicht_service_pct / 100.0) * 1.5
 
@@ -196,35 +159,17 @@ st.sidebar.markdown("---")
 st.sidebar.subheader("🏢 Structurele marktmutaties")
 
 fusie_vgz_onvz = st.sidebar.checkbox(
-    "ONVZ gaat per 1-1-2027 op in VGZ",
-    value=True,
-    help=(
-        "VGZ neemt portefeuille en risicodragerschap van ONVZ over. "
-        "Bij aanzetten worden de 2026-cijfers van ONVZ bij VGZ opgeteld, "
-        "zodat de vergelijking zuiver is."
-    ),
+    "ONVZ gaat per 1-1-2027 op in VGZ", value=True,
+    help="VGZ neemt portefeuille en risicodragerschap van ONVZ over.",
 )
 onvz_churn_extra = st.sidebar.slider(
-    "Extra overstapkans oud-ONVZ klanten (%)",
-    min_value=0,
-    max_value=40,
-    value=12,
-    step=1,
-    format="%d%%",
+    "Extra overstapkans oud-ONVZ klanten (%)", 0, 40, 12, 1, format="%d%%",
     disabled=not fusie_vgz_onvz,
-    help=(
-        "Percentage van de ONVZ-deelportefeuille (binnen VGZ) dat door de overgang "
-        "naar VGZ besluit over te stappen. Dit is eenmalig, bovenop de normale overstapkans."
-    ),
+    help="Percentage van de ONVZ-deelportefeuille dat overstapt.",
 )
 bevolkingsgroei_pct = st.sidebar.slider(
-    "Groei aantal verzekerden 2027 (%)",
-    min_value=-0.5,
-    max_value=2.0,
-    value=0.5,
-    step=0.1,
-    format="%.1f%%",
-    help="Nieuwe aanwas door 18-jarigen en immigratie, als percentage van de markt 2026.",
+    "Groei aantal verzekerden 2027 (%)", -0.5, 2.0, 0.5, 0.1, format="%.1f%%",
+    help="Nieuwe aanwas als percentage van de markt 2026.",
 )
 
 
@@ -234,23 +179,19 @@ bevolkingsgroei_pct = st.sidebar.slider(
 def hergroepeer_onvz(df: pd.DataFrame, fusie: bool):
     if not fusie:
         return df.copy(), 0.0
-
     df = df.copy()
     onvz = df[df["Concern"] == "ONVZ"]
     if onvz.empty:
         return df, 0.0
-
     onvz_klanten = float(onvz["Verzekerden_2026"].iloc[0])
     vgz_idx = df.index[df["Concern"] == "VGZ"][0]
     onvz_idx = onvz.index[0]
     vgz_klanten = float(df.at[vgz_idx, "Verzekerden_2026"])
     totaal = vgz_klanten + onvz_klanten
-
     for kolom in ["Budget_2026", "Hoofd_2026", "Budget_2027", "Hoofd_2027", "Service_Score"]:
         df.at[vgz_idx, kolom] = (
             df.at[vgz_idx, kolom] * vgz_klanten + df.at[onvz_idx, kolom] * onvz_klanten
         ) / totaal
-
     df.at[vgz_idx, "Verzekerden_2026"] = int(totaal)
     df = df.drop(index=onvz_idx).reset_index(drop=True)
     return df, onvz_klanten
@@ -276,8 +217,7 @@ with st.expander("💶 Pas eventueel de 2027-maandpremies handmatig aan", expand
             "Concern", "Budget_2026", "Hoofd_2026",
             "Budget_2027", "Hoofd_2027", "Service_Score",
         ]],
-        use_container_width=True,
-        hide_index=True,
+        use_container_width=True, hide_index=True,
         disabled=["Concern", "Budget_2026", "Hoofd_2026"],
         key="premie_editor",
         column_config={
@@ -311,7 +251,6 @@ def run_simulation(
     _data: pd.DataFrame,
 ) -> pd.DataFrame:
     sim = _data.copy()
-
     sim["Eff_Premie_2026"] = (
         gewicht_budget * sim["Budget_2026"] + (1 - gewicht_budget) * sim["Hoofd_2026"]
     )
@@ -319,7 +258,6 @@ def run_simulation(
         gewicht_budget * sim["Budget_2027"] + (1 - gewicht_budget) * sim["Hoofd_2027"]
     )
     sim["Premie_Stijging"] = sim["Eff_Premie_2027"] - sim["Eff_Premie_2026"]
-
     sim["Start_2027"] = sim["Verzekerden_2026"].astype(float)
 
     extra_onvz_uitstroom = 0.0
@@ -333,7 +271,6 @@ def run_simulation(
     relatieve_schok = np.maximum(0, sim["Premie_Stijging"] - gem_stijging)
     individuele_churn = (overstap_pct / 100.0) + (schrik_effect * (relatieve_schok / 10.0))
     individuele_churn = np.clip(individuele_churn, 0.01, 0.45)
-
     uitstroom = sim["Start_2027"] * individuele_churn
     blijvers = sim["Start_2027"] - uitstroom
 
@@ -355,23 +292,15 @@ def run_simulation(
     sim["Netto_Mutatie"] = sim["Verzekerden_2027"] - sim["Verzekerden_2026"]
     sim["Marktaandeel_2027"] = sim["Verzekerden_2027"] / sim["Verzekerden_2027"].sum() * 100
     sim["Verschil_Procentpunt"] = sim["Marktaandeel_2027"] - sim["Marktaandeel_2026"]
-
     return sim.sort_values(by="Verzekerden_2027", ascending=False).reset_index(drop=True)
 
 
 data_hash = pd.util.hash_pandas_object(df, index=True).sum().astype(str)
-
 resultaat = run_simulation(
-    data_hash=data_hash,
-    overstap_pct=overstap_pct,
-    prijsgevoeligheid=prijsgevoeligheid,
-    gewicht_budget=gewicht_budget,
-    schrik_effect=schrik_effect,
-    gewicht_service=gewicht_service,
-    onvz_churn_extra=onvz_churn_extra,
-    bevolkingsgroei_pct=bevolkingsgroei_pct,
-    onvz_deelportefeuille=onvz_deelportefeuille,
-    _data=df,
+    data_hash=data_hash, overstap_pct=overstap_pct, prijsgevoeligheid=prijsgevoeligheid,
+    gewicht_budget=gewicht_budget, schrik_effect=schrik_effect, gewicht_service=gewicht_service,
+    onvz_churn_extra=onvz_churn_extra, bevolkingsgroei_pct=bevolkingsgroei_pct,
+    onvz_deelportefeuille=onvz_deelportefeuille, _data=df,
 )
 
 if not np.isclose(resultaat["Marktaandeel_2027"].sum(), 100.0, atol=0.05):
@@ -386,29 +315,21 @@ grootste_verliezer = resultaat.loc[resultaat["Netto_Mutatie"].idxmin()]
 totaal_overstappers = int(resultaat["Verzekerden_2026"].sum() * (overstap_pct / 100))
 
 kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-kpi1.metric(
-    "👥 Totaal verzekerden 2027",
-    nl_int(resultaat["Verzekerden_2027"].sum()),
-    f"{bevolkingsgroei_pct:+.1f}%",
-)
-kpi2.metric(
-    "🔀 Overstappers (schatting)",
-    f"~{nl_int(totaal_overstappers)}",
-    f"{overstap_pct:.1f}% van markt",
-)
-kpi3.metric(
-    f"🏆 Grootste groeier: {grootste_winnaar['Concern']}",
-    f"{grootste_winnaar['Marktaandeel_2027']:.1f}%",
-    f"+{nl_int(grootste_winnaar['Netto_Mutatie'])} ({grootste_winnaar['Verschil_Procentpunt']:+.2f}%-pt)",
-)
-kpi4.metric(
-    f"📉 Grootste daler: {grootste_verliezer['Concern']}",
-    f"{grootste_verliezer['Marktaandeel_2027']:.1f}%",
-    f"{nl_int(grootste_verliezer['Netto_Mutatie'])} ({grootste_verliezer['Verschil_Procentpunt']:+.2f}%-pt)",
-)
+kpi1.metric("👥 Totaal verzekerden 2027", nl_int(resultaat["Verzekerden_2027"].sum()),
+            f"{bevolkingsgroei_pct:+.1f}%")
+kpi2.metric("🔀 Overstappers (schatting)", f"~{nl_int(totaal_overstappers)}",
+            f"{overstap_pct:.1f}% van markt")
+kpi3.metric(f"🏆 Grootste groeier: {grootste_winnaar['Concern']}",
+            f"{grootste_winnaar['Marktaandeel_2027']:.1f}%",
+            f"+{nl_int(grootste_winnaar['Netto_Mutatie'])} "
+            f"({grootste_winnaar['Verschil_Procentpunt']:+.2f}%-pt)")
+kpi4.metric(f"📉 Grootste daler: {grootste_verliezer['Concern']}",
+            f"{grootste_verliezer['Marktaandeel_2027']:.1f}%",
+            f"{nl_int(grootste_verliezer['Netto_Mutatie'])} "
+            f"({grootste_verliezer['Verschil_Procentpunt']:+.2f}%-pt)")
 
 # =========================================================
-# 7b. Live-uitleg schrik-effect — direct onder de KPI's
+# 7b. Live-uitleg schrik-effect
 # =========================================================
 _eff_2026 = gewicht_budget * df["Budget_2026"] + (1 - gewicht_budget) * df["Hoofd_2026"]
 _eff_2027 = gewicht_budget * df["Budget_2027"] + (1 - gewicht_budget) * df["Hoofd_2027"]
@@ -419,7 +340,7 @@ _max_naam = str(df.loc[_stijging.idxmax(), "Concern"])
 _extra_boven_gem = max(0.0, _max_stijging - _gem_stijging)
 _extra_kans_pct = min(schrik_effect_pct * (_extra_boven_gem / 10.0), 45.0 - overstap_pct)
 
-voorbeeld_tekst = (
+voorbeeld(
     f"💡 <b>Zo werkt het schrik-effect (nu {schrik_effect_pct}%):</b> "
     f"de markt stijgt gemiddeld <b>€{_gem_stijging:.2f}/maand</b>. "
     f"De sterkste stijger is <b>{_max_naam}</b> met "
@@ -430,74 +351,56 @@ voorbeeld_tekst = (
     f"Totaal: <b>{overstap_pct + _extra_kans_pct:.1f}%</b> van de verzekerden van "
     f"{_max_naam} stapt over."
 )
-voorbeeld(voorbeeld_tekst)
 
 st.markdown("---")
 
 
 # =========================================================
-# 8. Grafieken opbouwen + weergeven in tabs
+# 8. Grafieken + tabs
 # =========================================================
 fig_share = go.Figure()
 fig_share.add_trace(go.Bar(
-    x=resultaat["Concern"],
-    y=resultaat["Marktaandeel_2026"],
-    name="2026 (Werkelijk)",
-    marker_color="#94a3b8",
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2026"],
+    name="2026 (Werkelijk)", marker_color="#94a3b8",
     hovertemplate="%{x}<br>2026: %{y:.2f}%<extra></extra>",
 ))
 fig_share.add_trace(go.Bar(
-    x=resultaat["Concern"],
-    y=resultaat["Marktaandeel_2027"],
-    name="2027 (Prognose)",
-    marker_color="#0ea5e9",
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2027"],
+    name="2027 (Prognose)", marker_color="#0ea5e9",
     hovertemplate="%{x}<br>2027: %{y:.2f}%<extra></extra>",
 ))
 fig_share.update_layout(
-    barmode="group",
-    yaxis_title="Marktaandeel (%)",
+    barmode="group", yaxis_title="Marktaandeel (%)",
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    margin=dict(l=10, r=10, t=30, b=10),
-    height=440,
+    margin=dict(l=10, r=10, t=30, b=10), height=440,
 )
 
 gesorteerd_pp = resultaat.sort_values("Verschil_Procentpunt")
 kleuren_pp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_pp["Verschil_Procentpunt"]]
 fig_pp = go.Figure(go.Bar(
-    x=gesorteerd_pp["Verschil_Procentpunt"],
-    y=gesorteerd_pp["Concern"],
-    orientation="h",
-    marker_color=kleuren_pp,
+    x=gesorteerd_pp["Verschil_Procentpunt"], y=gesorteerd_pp["Concern"],
+    orientation="h", marker_color=kleuren_pp,
     text=[f"{v:+.2f}%-pt" for v in gesorteerd_pp["Verschil_Procentpunt"]],
     textposition="outside",
     hovertemplate="%{y}<br>%{x:+.2f} procentpunt<extra></extra>",
 ))
-fig_pp.update_layout(
-    xaxis_title="Verschil marktaandeel (procentpunt)",
-    margin=dict(l=10, r=10, t=20, b=10),
-    height=400,
-)
+fig_pp.update_layout(xaxis_title="Verschil marktaandeel (procentpunt)",
+                     margin=dict(l=10, r=10, t=20, b=10), height=400)
 
 gesorteerd = resultaat.sort_values("Netto_Mutatie")
 kleuren_mut = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd["Netto_Mutatie"]]
 fig_mut = go.Figure(go.Bar(
-    x=gesorteerd["Netto_Mutatie"],
-    y=gesorteerd["Concern"],
-    orientation="h",
-    marker_color=kleuren_mut,
+    x=gesorteerd["Netto_Mutatie"], y=gesorteerd["Concern"],
+    orientation="h", marker_color=kleuren_mut,
     text=[nl_int(v) for v in gesorteerd["Netto_Mutatie"]],
     textposition="outside",
     hovertemplate="%{y}<br>%{x:+,.0f} verzekerden<extra></extra>",
 ))
-fig_mut.update_layout(
-    xaxis_title="Netto mutatie (aantal verzekerden)",
-    margin=dict(l=10, r=10, t=20, b=10),
-    height=440,
-)
+fig_mut.update_layout(xaxis_title="Netto mutatie (aantal verzekerden)",
+                      margin=dict(l=10, r=10, t=20, b=10), height=440)
 
 fig_wf = go.Figure(go.Waterfall(
-    name="Marktomvang",
-    orientation="v",
+    name="Marktomvang", orientation="v",
     measure=["absolute", "relative", "total"],
     x=["Verzekerden 2026", "Nieuwe aanwas", "Verzekerden 2027"],
     y=[
@@ -509,34 +412,23 @@ fig_wf = go.Figure(go.Waterfall(
     increasing={"marker": {"color": "#16a34a"}},
     totals={"marker": {"color": "#0ea5e9"}},
 ))
-fig_wf.update_layout(
-    yaxis_title="Aantal verzekerden",
-    margin=dict(l=10, r=10, t=20, b=10),
-    height=380,
-    showlegend=False,
-)
+fig_wf.update_layout(yaxis_title="Aantal verzekerden",
+                     margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
 
+# Gevoeligheidsanalyse
 betas = np.linspace(0.02, 0.35, 15)
 records = []
 for b in betas:
     r = run_simulation(
-        data_hash=data_hash,
-        overstap_pct=overstap_pct,
-        prijsgevoeligheid=float(b),
-        gewicht_budget=gewicht_budget,
-        schrik_effect=schrik_effect,
-        gewicht_service=gewicht_service,
-        onvz_churn_extra=onvz_churn_extra,
+        data_hash=data_hash, overstap_pct=overstap_pct, prijsgevoeligheid=float(b),
+        gewicht_budget=gewicht_budget, schrik_effect=schrik_effect,
+        gewicht_service=gewicht_service, onvz_churn_extra=onvz_churn_extra,
         bevolkingsgroei_pct=bevolkingsgroei_pct,
-        onvz_deelportefeuille=onvz_deelportefeuille,
-        _data=df,
+        onvz_deelportefeuille=onvz_deelportefeuille, _data=df,
     )
     top = r.iloc[0]
-    records.append({
-        "Beta": float(b),
-        "Grootste": top["Concern"],
-        "Marktaandeel": float(top["Marktaandeel_2027"]),
-    })
+    records.append({"Beta": float(b), "Grootste": top["Concern"],
+                    "Marktaandeel": float(top["Marktaandeel_2027"])})
 gevoeligheid_df = pd.DataFrame(records)
 
 fig_sens = go.Figure()
@@ -544,26 +436,16 @@ kleuren_lijn = ["#0ea5e9", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6"]
 for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
     subset = gevoeligheid_df[gevoeligheid_df["Grootste"] == concern]
     fig_sens.add_trace(go.Scatter(
-        x=subset["Beta"],
-        y=subset["Marktaandeel"],
-        mode="lines+markers",
-        name=concern,
+        x=subset["Beta"], y=subset["Marktaandeel"],
+        mode="lines+markers", name=concern,
         line=dict(width=3, color=kleuren_lijn[i % len(kleuren_lijn)]),
         marker=dict(size=8),
         hovertemplate=f"{concern}<br>β=%{{x:.2f}}<br>Marktaandeel: %{{y:.2f}}%<extra></extra>",
     ))
-fig_sens.add_vline(
-    x=prijsgevoeligheid,
-    line_dash="dash",
-    line_color="#64748b",
-    annotation_text=f"Huidige β = {prijsgevoeligheid:.2f}",
-    annotation_position="top",
-)
+# GEEN add_vline meer — die wordt in de browser toegevoegd
 fig_sens.update_layout(
-    xaxis_title="Prijsgevoeligheid β",
-    yaxis_title="Marktaandeel grootste concern (%)",
-    height=420,
-    margin=dict(l=10, r=10, t=30, b=10),
+    xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
+    height=420, margin=dict(l=10, r=10, t=30, b=10),
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
 )
 
@@ -572,32 +454,22 @@ tab1, tab2, tab3, tab4 = st.tabs(
 )
 
 with tab1:
-    uitleg(
-        "Vergelijk het marktaandeel van 2026 (grijs) met de prognose voor 2027 (blauw)."
-        + (" ONVZ is in beide jaren bij VGZ inbegrepen." if fusie_vgz_onvz else "")
-    )
+    uitleg("Vergelijk het marktaandeel van 2026 (grijs) met de prognose voor 2027 (blauw)."
+           + (" ONVZ is in beide jaren bij VGZ inbegrepen." if fusie_vgz_onvz else ""))
     st.plotly_chart(fig_share, use_container_width=True, key="tab_share")
-
     st.subheader("Verschuiving in procentpunten")
     st.plotly_chart(fig_pp, use_container_width=True, key="tab_pp")
 
 with tab2:
     uitleg("Netto-mutatie = verzekerden 2027 minus verzekerden 2026. Groen = groei, rood = krimp.")
     st.plotly_chart(fig_mut, use_container_width=True, key="tab_mut")
-
     st.subheader("Opbouw van de markt: 2026 → 2027")
     st.plotly_chart(fig_wf, use_container_width=True, key="tab_wf")
 
 with tab3:
-    uitleg(
-        "Volledig overzicht per zorgverzekeraar. De effectieve premie is het gewogen gemiddelde "
-        "van budget- en hoofdpolis op basis van de slider 'Focus op budgetpolis'."
-        + (
-            " ONVZ is opgegaan in VGZ; de VGZ-premies zijn gewogen gemiddelden."
-            if fusie_vgz_onvz
-            else ""
-        )
-    )
+    uitleg("Volledig overzicht per zorgverzekeraar."
+           + (" ONVZ is opgegaan in VGZ; de VGZ-premies zijn gewogen gemiddelden."
+              if fusie_vgz_onvz else ""))
     tabel = resultaat[[
         "Concern", "Verzekerden_2026", "Verzekerden_2027",
         "Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
@@ -605,31 +477,23 @@ with tab3:
     ]].copy()
     st.dataframe(
         tabel.style.format({
-            "Verzekerden_2026": "{:,.0f}",
-            "Verzekerden_2027": "{:,.0f}",
-            "Marktaandeel_2026": "{:.2f}%",
-            "Marktaandeel_2027": "{:.2f}%",
-            "Verschil_Procentpunt": "{:+.2f}%-pt",
-            "Netto_Mutatie": "{:+,.0f}",
-            "Eff_Premie_2026": "€ {:.2f}",
-            "Eff_Premie_2027": "€ {:.2f}",
+            "Verzekerden_2026": "{:,.0f}", "Verzekerden_2027": "{:,.0f}",
+            "Marktaandeel_2026": "{:.2f}%", "Marktaandeel_2027": "{:.2f}%",
+            "Verschil_Procentpunt": "{:+.2f}%-pt", "Netto_Mutatie": "{:+,.0f}",
+            "Eff_Premie_2026": "€ {:.2f}", "Eff_Premie_2027": "€ {:.2f}",
             "Premie_Stijging": "€ {:+.2f}",
         }),
-        use_container_width=True,
-        hide_index=True,
-        height=420,
+        use_container_width=True, hide_index=True, height=420,
     )
 
 with tab4:
-    uitleg(
-        "Deze analyse laat zien hoe het marktaandeel van de grootste speler verandert "
-        "wanneer overstappers gevoeliger worden voor prijs (β)."
-    )
+    uitleg("Deze analyse laat zien hoe het marktaandeel van de grootste speler verandert "
+           "wanneer overstappers gevoeliger worden voor prijs (β).")
     st.plotly_chart(fig_sens, use_container_width=True, key="tab_sens")
 
 
 # =========================================================
-# 9. EXPORT — alle 5 grafieken + nette PDF zonder vastlopers
+# 9. EXPORT
 # =========================================================
 st.markdown("---")
 st.subheader("📄 Exporteer resultaten")
@@ -644,20 +508,17 @@ tabel_export = resultaat[[
     "Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
     "Netto_Mutatie", "Eff_Premie_2026", "Eff_Premie_2027", "Premie_Stijging",
 ]].copy()
+for col in ["Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
+            "Eff_Premie_2026", "Eff_Premie_2027", "Premie_Stijging"]:
+    tabel_export[col] = tabel_export[col].round(2)
 
-tabel_export["Marktaandeel_2026"] = tabel_export["Marktaandeel_2026"].round(2)
-tabel_export["Marktaandeel_2027"] = tabel_export["Marktaandeel_2027"].round(2)
-tabel_export["Verschil_Procentpunt"] = tabel_export["Verschil_Procentpunt"].round(2)
-tabel_export["Eff_Premie_2026"] = tabel_export["Eff_Premie_2026"].round(2)
-tabel_export["Eff_Premie_2027"] = tabel_export["Eff_Premie_2027"].round(2)
-tabel_export["Premie_Stijging"] = tabel_export["Premie_Stijging"].round(2)
-
+# Veilige serialisatie van alle grafieken
 charts_payload = [
-    {"title": "Marktaandeel 2026 vs. 2027 (%)", "spec": json.loads(fig_share.to_json())},
-    {"title": "Verschuiving in procentpunten", "spec": json.loads(fig_pp.to_json())},
-    {"title": "Netto-mutatie verzekerden 2027", "spec": json.loads(fig_mut.to_json())},
-    {"title": "Opbouw van de markt: 2026 -> 2027", "spec": json.loads(fig_wf.to_json())},
-    {"title": "Gevoeligheidsanalyse prijsgevoeligheid (beta)", "spec": json.loads(fig_sens.to_json())},
+    {"title": "Marktaandeel 2026 vs. 2027 (%)", "spec": fig_naar_dict(fig_share)},
+    {"title": "Verschuiving in procentpunten", "spec": fig_naar_dict(fig_pp)},
+    {"title": "Netto-mutatie verzekerden 2027", "spec": fig_naar_dict(fig_mut)},
+    {"title": "Opbouw van de markt: 2026 -> 2027", "spec": fig_naar_dict(fig_wf)},
+    {"title": "Gevoeligheidsanalyse prijsgevoeligheid (beta)", "spec": fig_naar_dict(fig_sens)},
 ]
 
 export_data = {
@@ -691,6 +552,7 @@ export_data = {
     },
     "rows": tabel_export.to_dict(orient="records"),
     "charts": charts_payload,
+    "current_beta": float(prijsgevoeligheid),
 }
 
 payload_json = json.dumps(export_data, ensure_ascii=False).replace("</", "<\\/")
@@ -731,7 +593,7 @@ const $status = document.getElementById('status');
 let FONT_NAME = 'helvetica';
 
 function cleanText(s) {{
-    return String(s ?? '').replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim();
+    return String(s ?? '').replace(/[\\u00a0\\u202f]/g, ' ').replace(/[ \\t]+/g, ' ').trim();
 }}
 
 function fmtInt(n) {{
@@ -740,8 +602,7 @@ function fmtInt(n) {{
 
 function fmtMoney(n) {{
     return cleanText('EUR ' + new Intl.NumberFormat('nl-NL', {{
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+        minimumFractionDigits: 2, maximumFractionDigits: 2
     }}).format(Number(n) || 0));
 }}
 
@@ -757,22 +618,15 @@ function bytesToBase64(bytes) {{
 function withTimeout(promise, ms) {{
     return Promise.race([
         promise,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout na ' + ms + 'ms')), ms))
     ]);
 }}
 
 const C = {{
-    primary:   [15, 23, 42],
-    accent:    [30, 64, 175],
-    accentXlt: [239, 246, 255],
-    muted:     [100, 116, 139],
-    mutedLt:   [148, 163, 184],
-    text:      [30, 41, 59],
-    grid:      [226, 232, 240],
-    white:     [255, 255, 255],
-    zebra:     [248, 250, 252],
-    amberLt:   [254, 243, 199],
-    amberDk:   [120, 53, 15],
+    primary: [15, 23, 42], accent: [30, 64, 175], accentXlt: [239, 246, 255],
+    muted: [100, 116, 139], mutedLt: [148, 163, 184], text: [30, 41, 59],
+    grid: [226, 232, 240], white: [255, 255, 255], zebra: [248, 250, 252],
+    amberLt: [254, 243, 199], amberDk: [120, 53, 15],
 }};
 
 async function loadCleanFont(doc) {{
@@ -826,10 +680,7 @@ function drawFooter(doc, pageNum, totalPages) {{
 }}
 
 function drawSectionHeader(doc, nummer, titel, y) {{
-    if (y > 255) {{
-        doc.addPage();
-        y = 24;
-    }}
+    if (y > 255) {{ doc.addPage(); y = 24; }}
     setSubheading(doc, 13.5);
     doc.text(nummer + '. ' + cleanText(titel), 20, y);
     doc.setDrawColor(...C.accent);
@@ -839,10 +690,7 @@ function drawSectionHeader(doc, nummer, titel, y) {{
 }}
 
 function drawSubHeader(doc, titel, y) {{
-    if (y > 260) {{
-        doc.addPage();
-        y = 24;
-    }}
+    if (y > 260) {{ doc.addPage(); y = 24; }}
     setHeading(doc, 10.5);
     doc.text(cleanText(titel), 20, y);
     return y + 5.5;
@@ -857,12 +705,8 @@ function drawBody(doc, tekst, y, width) {{
 
 function addChart(doc, item, y) {{
     if (!item || !item.base64) return y;
-    const imgW = 170;
-    const imgH = 85;
-    if (y + imgH + 12 > 276) {{
-        doc.addPage();
-        y = 24;
-    }}
+    const imgW = 170, imgH = 85;
+    if (y + imgH + 12 > 276) {{ doc.addPage(); y = 24; }}
     setHeading(doc, 10);
     doc.text(cleanText(item.title), 20, y);
     y += 4;
@@ -874,7 +718,6 @@ async function renderAllChartsToPng() {{
     const container = document.getElementById('offscreen-charts');
     container.innerHTML = '';
     const results = [];
-
     if (!window.Plotly || typeof window.Plotly.newPlot !== 'function') {{
         return results;
     }}
@@ -888,7 +731,8 @@ async function renderAllChartsToPng() {{
         container.appendChild(div);
 
         try {{
-            const rawLayout = (ch.spec && ch.spec.layout) ? ch.spec.layout : {{}};
+            // Fix: gebruik Object.assign met nieuwe layout; behoud shapes indien aanwezig
+            const rawLayout = (ch.spec && ch.spec.layout) ? JSON.parse(JSON.stringify(ch.spec.layout)) : {{}};
             const layout = Object.assign({{}}, rawLayout, {{
                 width: 900,
                 height: 450,
@@ -897,10 +741,22 @@ async function renderAllChartsToPng() {{
                 font: {{ family: 'Arial, sans-serif', size: 12, color: '#1e293b' }},
                 margin: {{ l: 65, r: 35, t: 35, b: 55 }},
             }});
+
+            // Voeg verticale lijn toe voor gevoeligheidsgrafiek (alleen in browser)
+            if (ch.title && ch.title.indexOf('Gevoeligheidsanalyse') !== -1 && DATA.current_beta != null) {{
+                layout.shapes = (layout.shapes || []).concat([{{
+                    type: 'line', x0: DATA.current_beta, x1: DATA.current_beta,
+                    y0: 0, y1: 1, yref: 'paper',
+                    line: {{ color: '#64748b', width: 2, dash: 'dash' }}
+                }}]);
+            }}
+
             await withTimeout(
-                Plotly.newPlot(div, (ch.spec && ch.spec.data) || [], layout, {{ staticPlot: true, displayModeBar: false }}),
+                Plotly.newPlot(div, (ch.spec && ch.spec.data) || [], layout,
+                               {{ staticPlot: true, displayModeBar: false }}),
                 4000
             );
+            await new Promise(r => setTimeout(r, 150));
             const dataUrl = await withTimeout(
                 Plotly.toImage(div, {{ format: 'png', width: 900, height: 450, scale: 1.5 }}),
                 4000
@@ -931,17 +787,14 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
         await loadCleanFont(doc);
 
         const validCharts = await renderAllChartsToPng();
-
         $status.textContent = 'PDF-paginas opbouwen...';
 
         // ============ VOORPAGINA ============
         doc.setFillColor(...C.accent);
         doc.rect(20, 22, 3, 18, 'F');
-
         setHeading(doc, 21);
         doc.text('Simulatiemodel Marktaandeel', 28, 30);
         doc.text('Zorgverzekeraars 2027', 28, 39);
-
         setBodyMuted(doc, 10.5);
         doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 28, 47);
 
@@ -1017,10 +870,7 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
         ];
         if (typeof doc.autoTable === 'function') {{
             doc.autoTable({{
-                startY: y,
-                head: [['KPI', 'Waarde']],
-                body: kpiRows,
-                theme: 'plain',
+                startY: y, head: [['KPI', 'Waarde']], body: kpiRows, theme: 'plain',
                 headStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 9, textColor: C.primary, fillColor: C.accentXlt }},
                 bodyStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 9.5, textColor: C.text }},
                 columnStyles: {{ 0: {{ cellWidth: 58 }}, 1: {{ cellWidth: 112 }} }},
@@ -1044,9 +894,7 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
         y = drawSectionHeader(doc, '3', 'Detailoverzicht per concern', y);
 
         const body = DATA.rows.map(r => [
-            cleanText(r.Concern),
-            fmtInt(r.Verzekerden_2026),
-            fmtInt(r.Verzekerden_2027),
+            cleanText(r.Concern), fmtInt(r.Verzekerden_2026), fmtInt(r.Verzekerden_2027),
             r.Marktaandeel_2026.toFixed(2).replace('.', ',') + '%',
             r.Marktaandeel_2027.toFixed(2).replace('.', ',') + '%',
             (r.Verschil_Procentpunt > 0 ? '+' : '') + r.Verschil_Procentpunt.toFixed(2).replace('.', ','),
@@ -1059,8 +907,7 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
             doc.autoTable({{
                 startY: y,
                 head: [['Concern', 'Verz. 2026', 'Verz. 2027', 'Aand. 2026', 'Aand. 2027', 'Delta %-pt', 'Netto mut.', 'Eff. premie', 'Premie stijg.']],
-                body: body,
-                theme: 'striped',
+                body: body, theme: 'striped',
                 headStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 8, textColor: C.white, fillColor: C.accent }},
                 bodyStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 8.2, textColor: C.text }},
                 alternateRowStyles: {{ fillColor: C.zebra }},
@@ -1148,8 +995,7 @@ document.getElementById('btn-xlsx').addEventListener('click', function () {{
             ['Fusie ONVZ -> VGZ', DATA.params.fusie_vgz_onvz ? 'Ja' : 'Nee'],
             ['Extra ONVZ-overstap (%)', DATA.params.onvz_churn_extra],
             ['Bevolkingsgroei (%)', DATA.params.bevolkingsgroei_pct],
-            [''],
-            ['Grootste groeier', DATA.kpi.winnaar.naam],
+            [''], ['Grootste groeier', DATA.kpi.winnaar.naam],
             ['  Marktaandeel 2027 (%)', DATA.kpi.winnaar.aandeel],
             ['  Netto mutatie', DATA.kpi.winnaar.mutatie],
             ['  Verschil (%-pt)', DATA.kpi.winnaar.pp],
@@ -1157,8 +1003,7 @@ document.getElementById('btn-xlsx').addEventListener('click', function () {{
             ['  Marktaandeel 2027 (%)', DATA.kpi.verliezer.aandeel],
             ['  Netto mutatie', DATA.kpi.verliezer.mutatie],
             ['  Verschil (%-pt)', DATA.kpi.verliezer.pp],
-            [''],
-            ['Rapport gegenereerd op', DATA.generated_at],
+            [''], ['Rapport gegenereerd op', DATA.generated_at],
         ];
         const wsKpi = XLSX.utils.aoa_to_sheet(kpiData);
         wsKpi['!cols'] = [{{ wch: 30 }}, {{ wch: 20 }}];
@@ -1215,20 +1060,8 @@ met een **Multinomial Logit (MNL)**-keuzemodel.
 **Stap 2 — Overstapkans (churn)**
 `overstapkans = basis_overstapkans + schrik_effect × (relatieve_stijging / 10)`
 
-- **basis_overstapkans** = de slider *Overstappercentage* (bv. 8,4%)
-- **relatieve_stijging** = hoeveel euro/maand de premiestijging van deze verzekeraar
-  boven het marktgemiddelde ligt (nooit negatief)
-- **schrik_effect** = de slider *Schrik-effect* (bv. 6%): percentage extra overstapkans
-  per €10/maand dat de stijging boven het gemiddelde ligt
-
 **Stap 3 — Instroom via softmax**
 `Utility = −β × Eff_Premie_2027 + γ × Service_Score + δ × log(omvang)`
-
-- **β** = de slider *Prijsgevoeligheid*
-- **γ** = de slider *Belang van merkkracht & service* (omgerekend: γ = %/100 × 1,5)
-- **δ** = vaste waarde 0,25 (bekendheid weegt altijd mee)
-
-De kans dat een overstapper voor verzekeraar *i* kiest is de softmax van de utility's.
 
 **Stap 4 — Eindstand 2027**
 `Verzekerden_2027 = blijvers + instroom`
@@ -1251,14 +1084,3 @@ st.caption(
     "Model: Multinomial Logit met gewogen effectieve premie, service-score en bekendheid. "
     "Resultaten zijn indicatief en geen beleggings- of verzekeringsadvies."
 )
-'''
-
-ast.parse(app_code)
-output_filename = "marktaandeel-ZV-2027-app-v3.py"
-with open(output_filename, "w", encoding="utf-8") as f:
-    f.write(app_code)
-
-sha256 = hashlib.sha256(app_code.encode("utf-8")).hexdigest()
-print(f"File: {output_filename}")
-print(f"Lines: {len(app_code.splitlines())}")
-print(f"SHA-256: {sha256}")
