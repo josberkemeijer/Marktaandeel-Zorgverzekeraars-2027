@@ -588,8 +588,6 @@ export_data = {
 
 payload_json = json.dumps(export_data, ensure_ascii=False)
 
-# Plotly-div-ids voor html2canvas — we koppelen ze aan de grafieken uit de tabs
-# door ze in de export-HTML op te halen via querySelectorAll(".js-plotly-plot").
 export_html = f"""
 <div style="font-family: system-ui, -apple-system, sans-serif;">
   <button id="btn-pdf" style="
@@ -624,7 +622,6 @@ function fmtMoney(n) {{
     return '€ ' + new Intl.NumberFormat('nl-NL', {{minimumFractionDigits:2, maximumFractionDigits:2}}).format(n);
 }}
 
-// Kleuren (consistent door het hele rapport)
 const C = {{
     primary:   [12, 74, 110],
     accent:    [14, 165, 233],
@@ -644,7 +641,6 @@ const C = {{
     zebra:     [241, 245, 249]
 }};
 
-// Professionele huisstijl-helpers
 function drawSectionHeader(doc, nummer, titel, y) {{
     doc.setFillColor(...C.accent);
     doc.rect(14, y - 5, 2, 8, 'F');
@@ -687,7 +683,6 @@ function drawFooter(doc, pageNum, totalPages) {{
 }}
 
 async function grabChartImages() {{
-    // Zoek alle Plotly-grafieken in de pagina
     const plotlyDivs = document.querySelectorAll('.js-plotly-plot');
     const images = [];
     for (let i = 0; i < plotlyDivs.length && i < 4; i++) {{
@@ -717,7 +712,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         const doc = new jsPDF({{ orientation: 'portrait', unit: 'mm', format: 'a4' }});
 
         // ============ VOORPAGINA ============
-        // Gekleurde balk bovenin
         doc.setFillColor(...C.accent);
         doc.rect(0, 0, 210, 42, 'F');
         doc.setFillColor(...C.accentDk);
@@ -733,7 +727,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         doc.setFontSize(10);
         doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 14, 37);
 
-        // Datum + metadata
         let y = 55;
         doc.setTextColor(...C.primary);
         doc.setFont("helvetica", "bold");
@@ -765,7 +758,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             y += 5;
         }});
 
-        // Managementsamenvatting
         y += 4;
         doc.setFillColor(...C.accentXlt);
         doc.rect(14, y - 4, 182, 1, 'F');
@@ -790,7 +782,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             ' verzekerden over. De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning.';
         y = drawBodyText(doc, samenvatting, y, 182);
 
-        // Fusie-melding als die actief is
         if (DATA.params.fusie_vgz_onvz) {{
             y += 3;
             doc.setFillColor(...C.amberLt);
@@ -807,9 +798,8 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         // ============ PAGINA 2: KPI-OVERZICHT ============
         doc.addPage();
         y = 20;
-        y = drawSectionHeader(doc, '1', 'Kerncijfers (KPI\'s)', y);
+        y = drawSectionHeader(doc, '1', 'Kerncijfers (KPI\\'s)', y);
 
-        // KPI-tabel
         const kpiRows = [
             ['Totaal verzekerden 2027', fmtInt(DATA.kpi.totaal_2027) + ' verzekerden'],
             ['Overstappers (schatting)', '~' + fmtInt(DATA.kpi.overstappers) + ' (' + DATA.params.overstap_pct.toFixed(1) + '% van markt)'],
@@ -840,7 +830,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
 
         for (let i = 0; i < chartImages.length; i++) {{
             if (!chartImages[i]) continue;
-            // Check of er nog ruimte is op de pagina
             if (y > 235) {{
                 doc.addPage();
                 y = 20;
@@ -851,7 +840,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             doc.text(chartTitles[i] || ('Grafiek ' + (i + 1)), 14, y);
             y += 4;
 
-            // Bepaal hoogte op basis van aspect ratio (Plotly is ~2:1)
             const imgW = 182;
             const imgH = 91;
             doc.addImage(chartImages[i], 'PNG', 14, y, imgW, imgH);
@@ -921,7 +909,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         y = drawSubHeader(doc, 'Stap 3 — Instroom via softmax', y);
         y = drawBodyText(doc,
             'Utility = −β × Eff_Premie_2027 + γ × Service_Score + δ × log(omvang). ' +
-            'De kans dat een overstapper voor verzekeraar i kiest is de softmax van de utility\'s. ' +
+            'De kans dat een overstapper voor verzekeraar i kiest is de softmax van de utility\\'s. ' +
             'δ is een vaste waarde (0,25); β en γ komen uit de sliders.', y);
         y += 2;
 
@@ -1020,6 +1008,7 @@ document.getElementById('btn-xlsx').addEventListener('click', () => {{
 """
 
 components.html(export_html, height=80)
+
 
 # =========================================================
 # 10. Klikbare modeltoelichting
