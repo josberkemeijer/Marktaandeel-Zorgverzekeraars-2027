@@ -3,6 +3,7 @@
 # =========================================================
 import json
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -518,7 +519,7 @@ charts_payload = [
 ]
 
 export_data = {
-    "generated_at": datetime.now().strftime("%d-%m-%Y %H:%M"),
+    "generated_at": datetime.now(ZoneInfo("Europe/Amsterdam")).strftime("%d-%m-%Y %H:%M"),
     "params": {
         "overstap_pct": float(overstap_pct),
         "prijsgevoeligheid": float(prijsgevoeligheid),
