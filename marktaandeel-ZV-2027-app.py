@@ -384,8 +384,111 @@ st.markdown("---")
 
 
 # =========================================================
-# 8. Tabs — de grafieken staan HIER (niet dubbel)
+# 8. Grafieken opbouwen + weergeven in tabs
 # =========================================================
+fig_share = go.Figure()
+fig_share.add_trace(go.Bar(
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2026"],
+    name="2026 (Werkelijk)", marker_color="#94a3b8",
+    hovertemplate="%{x}<br>2026: %{y:.2f}%<extra></extra>",
+))
+fig_share.add_trace(go.Bar(
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2027"],
+    name="2027 (Prognose)", marker_color="#0ea5e9",
+    hovertemplate="%{x}<br>2027: %{y:.2f}%<extra></extra>",
+))
+fig_share.update_layout(
+    barmode="group", yaxis_title="Marktaandeel (%)",
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    margin=dict(l=10, r=10, t=30, b=10), height=440,
+)
+
+gesorteerd_pp = resultaat.sort_values("Verschil_Procentpunt")
+kleuren_pp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_pp["Verschil_Procentpunt"]]
+fig_pp = go.Figure(go.Bar(
+    x=gesorteerd_pp["Verschil_Procentpunt"], y=gesorteerd_pp["Concern"],
+    orientation="h", marker_color=kleuren_pp,
+    text=[f"{v:+.2f}%-pt" for v in gesorteerd_pp["Verschil_Procentpunt"]],
+    textposition="outside",
+    hovertemplate="%{y}<br>%{x:+.2f} procentpunt<extra></extra>",
+))
+fig_pp.update_layout(
+    xaxis_title="Verschil marktaandeel (procentpunt)",
+    margin=dict(l=10, r=10, t=20, b=10), height=400,
+)
+
+gesorteerd = resultaat.sort_values("Netto_Mutatie")
+kleuren_mut = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd["Netto_Mutatie"]]
+fig_mut = go.Figure(go.Bar(
+    x=gesorteerd["Netto_Mutatie"], y=gesorteerd["Concern"],
+    orientation="h", marker_color=kleuren_mut,
+    text=[nl_int(v) for v in gesorteerd["Netto_Mutatie"]],
+    textposition="outside",
+    hovertemplate="%{y}<br>%{x:+,.0f} verzekerden<extra></extra>",
+))
+fig_mut.update_layout(
+    xaxis_title="Netto mutatie (aantal verzekerden)",
+    margin=dict(l=10, r=10, t=20, b=10), height=440,
+)
+
+fig_wf = go.Figure(go.Waterfall(
+    name="Marktomvang", orientation="v",
+    measure=["absolute", "relative", "total"],
+    x=["Verzekerden 2026", "Nieuwe aanwas", "Verzekerden 2027"],
+    y=[
+        int(resultaat["Verzekerden_2026"].sum()),
+        int(resultaat["Verzekerden_2026"].sum() * bevolkingsgroei_pct / 100),
+        int(resultaat["Verzekerden_2027"].sum()),
+    ],
+    connector={"line": {"color": "#94a3b8"}},
+    increasing={"marker": {"color": "#16a34a"}},
+    totals={"marker": {"color": "#0ea5e9"}},
+))
+fig_wf.update_layout(
+    yaxis_title="Aantal verzekerden",
+    margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False,
+)
+
+betas = np.linspace(0.02, 0.35, 15)
+records = []
+for b in betas:
+    r = run_simulation(
+        data_hash=data_hash, overstap_pct=overstap_pct, prijsgevoeligheid=float(b),
+        gewicht_budget=gewicht_budget, schrik_effect=schrik_effect,
+        gewicht_service=gewicht_service, onvz_churn_extra=onvz_churn_extra,
+        bevolkingsgroei_pct=bevolkingsgroei_pct,
+        onvz_deelportefeuille=onvz_deelportefeuille, _data=df,
+    )
+    top = r.iloc[0]
+    records.append({
+        "Beta": float(b),
+        "Grootste": top["Concern"],
+        "Marktaandeel": float(top["Marktaandeel_2027"]),
+    })
+gevoeligheid_df = pd.DataFrame(records)
+
+fig_sens = go.Figure()
+kleuren_lijn = ["#0ea5e9", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6"]
+for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
+    subset = gevoeligheid_df[gevoeligheid_df["Grootste"] == concern]
+    fig_sens.add_trace(go.Scatter(
+        x=subset["Beta"], y=subset["Marktaandeel"],
+        mode="lines+markers", name=concern,
+        line=dict(width=3, color=kleuren_lijn[i % len(kleuren_lijn)]),
+        marker=dict(size=8),
+        hovertemplate=f"{concern}<br>β=%{{x:.2f}}<br>Marktaandeel: %{{y:.2f}}%<extra></extra>",
+    ))
+fig_sens.add_vline(
+    x=prijsgevoeligheid, line_dash="dash", line_color="#64748b",
+    annotation_text=f"Huidige β = {prijsgevoeligheid:.2f}",
+    annotation_position="top",
+)
+fig_sens.update_layout(
+    xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
+    height=420, margin=dict(l=10, r=10, t=30, b=10),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+)
+
 tab1, tab2, tab3, tab4 = st.tabs(
     ["📊 Marktaandelen", "🔀 Mutaties", "📋 Detailtabel", "📈 Gevoeligheid"]
 )
@@ -395,70 +498,16 @@ with tab1:
         "Vergelijk het marktaandeel van 2026 (grijs) met de prognose voor 2027 (blauw)."
         + (" ONVZ is in beide jaren bij VGZ inbegrepen." if fusie_vgz_onvz else "")
     )
-    fig_share = go.Figure()
-    fig_share.add_trace(go.Bar(
-        x=resultaat["Concern"], y=resultaat["Marktaandeel_2026"],
-        name="2026 (Werkelijk)", marker_color="#94a3b8",
-        hovertemplate="%{x}<br>2026: %{y:.2f}%<extra></extra>",
-    ))
-    fig_share.add_trace(go.Bar(
-        x=resultaat["Concern"], y=resultaat["Marktaandeel_2027"],
-        name="2027 (Prognose)", marker_color="#0ea5e9",
-        hovertemplate="%{x}<br>2027: %{y:.2f}%<extra></extra>",
-    ))
-    fig_share.update_layout(
-        barmode="group", yaxis_title="Marktaandeel (%)",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        margin=dict(l=10, r=10, t=30, b=10), height=440,
-    )
     st.plotly_chart(fig_share, use_container_width=True, key="tab_share")
 
     st.subheader("Verschuiving in procentpunten")
-    gesorteerd_pp = resultaat.sort_values("Verschil_Procentpunt")
-    kleuren = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_pp["Verschil_Procentpunt"]]
-    fig_pp = go.Figure(go.Bar(
-        x=gesorteerd_pp["Verschil_Procentpunt"], y=gesorteerd_pp["Concern"],
-        orientation="h", marker_color=kleuren,
-        text=[f"{v:+.2f}%-pt" for v in gesorteerd_pp["Verschil_Procentpunt"]],
-        textposition="outside",
-        hovertemplate="%{y}<br>%{x:+.2f} procentpunt<extra></extra>",
-    ))
-    fig_pp.update_layout(xaxis_title="Verschil marktaandeel (procentpunt)",
-                         margin=dict(l=10, r=10, t=20, b=10), height=400)
     st.plotly_chart(fig_pp, use_container_width=True, key="tab_pp")
 
 with tab2:
     uitleg("Netto-mutatie = verzekerden 2027 minus verzekerden 2026. Groen = groei, rood = krimp.")
-    gesorteerd = resultaat.sort_values("Netto_Mutatie")
-    kleuren = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd["Netto_Mutatie"]]
-    fig_mut = go.Figure(go.Bar(
-        x=gesorteerd["Netto_Mutatie"], y=gesorteerd["Concern"],
-        orientation="h", marker_color=kleuren,
-        text=[nl_int(v) for v in gesorteerd["Netto_Mutatie"]],
-        textposition="outside",
-        hovertemplate="%{y}<br>%{x:+,.0f} verzekerden<extra></extra>",
-    ))
-    fig_mut.update_layout(xaxis_title="Netto mutatie (aantal verzekerden)",
-                          margin=dict(l=10, r=10, t=20, b=10), height=440)
     st.plotly_chart(fig_mut, use_container_width=True, key="tab_mut")
 
     st.subheader("Opbouw van de markt: 2026 → 2027")
-    # ✅ GECORRIGEERDE waterval: alleen marktgroei, geen overstappers
-    fig_wf = go.Figure(go.Waterfall(
-        name="Marktomvang", orientation="v",
-        measure=["absolute", "relative", "total"],
-        x=["Verzekerden 2026", "Nieuwe aanwas", "Verzekerden 2027"],
-        y=[
-            resultaat["Verzekerden_2026"].sum(),
-            int(resultaat["Verzekerden_2026"].sum() * bevolkingsgroei_pct / 100),
-            resultaat["Verzekerden_2027"].sum(),
-        ],
-        connector={"line": {"color": "#94a3b8"}},
-        increasing={"marker": {"color": "#16a34a"}},
-        totals={"marker": {"color": "#0ea5e9"}},
-    ))
-    fig_wf.update_layout(yaxis_title="Aantal verzekerden",
-                         margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
     st.plotly_chart(fig_wf, use_container_width=True, key="tab_wf")
 
 with tab3:
@@ -489,55 +538,20 @@ with tab4:
         "Deze analyse laat zien hoe het marktaandeel van de grootste speler verandert "
         "wanneer overstappers gevoeliger worden voor prijs (β)."
     )
-    betas = np.linspace(0.02, 0.35, 15)
-    records = []
-    for b in betas:
-        r = run_simulation(
-            data_hash=data_hash, overstap_pct=overstap_pct, prijsgevoeligheid=float(b),
-            gewicht_budget=gewicht_budget, schrik_effect=schrik_effect,
-            gewicht_service=gewicht_service, onvz_churn_extra=onvz_churn_extra,
-            bevolkingsgroei_pct=bevolkingsgroei_pct,
-            onvz_deelportefeuille=onvz_deelportefeuille, _data=df,
-        )
-        top = r.iloc[0]
-        records.append({"Beta": float(b), "Grootste": top["Concern"],
-                        "Marktaandeel": top["Marktaandeel_2027"]})
-    gevoeligheid_df = pd.DataFrame(records)
-
-    fig_sens = go.Figure()
-    kleuren_lijn = ["#0ea5e9", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6"]
-    for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
-        subset = gevoeligheid_df[gevoeligheid_df["Grootste"] == concern]
-        fig_sens.add_trace(go.Scatter(
-            x=subset["Beta"], y=subset["Marktaandeel"],
-            mode="lines+markers", name=concern,
-            line=dict(width=3, color=kleuren_lijn[i % len(kleuren_lijn)]),
-            marker=dict(size=8),
-            hovertemplate=f"{concern}<br>β=%{{x:.2f}}<br>Marktaandeel: %{{y:.2f}}%<extra></extra>",
-        ))
-    fig_sens.add_vline(x=prijsgevoeligheid, line_dash="dash", line_color="#64748b",
-                       annotation_text=f"Huidige β = {prijsgevoeligheid:.2f}",
-                       annotation_position="top")
-    fig_sens.update_layout(
-        xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
-        height=420, margin=dict(l=10, r=10, t=30, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    )
     st.plotly_chart(fig_sens, use_container_width=True, key="tab_sens")
 
 
 # =========================================================
-# 9. EXPORT — grafieken via Plotly.toImage(), geen dubbele grafieken
+# 9. EXPORT — alle 5 grafieken via Plotly.toImage() + nette PDF
 # =========================================================
 st.markdown("---")
 st.subheader("📄 Exporteer resultaten")
 uitleg(
-    "Beide exports worden **in je browser** gegenereerd. Je hoeft niets te installeren. "
-    "De PDF bevat een voorpagina, KPI-overzicht, alle grafieken uit de tabs en de detailtabel. "
+    "Beide exports worden <b>in je browser</b> gegenereerd. "
+    "De PDF bevat een voorpagina, kerncijfers, alle 5 grafieken, de detailtabel en toelichting. "
     "De Excel bevat alle kolommen en de scenario-parameters."
 )
 
-# Data voor export
 tabel_export = resultaat[[
     "Concern", "Verzekerden_2026", "Verzekerden_2027",
     "Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
@@ -551,22 +565,30 @@ tabel_export["Eff_Premie_2026"] = tabel_export["Eff_Premie_2026"].round(2)
 tabel_export["Eff_Premie_2027"] = tabel_export["Eff_Premie_2027"].round(2)
 tabel_export["Premie_Stijging"] = tabel_export["Premie_Stijging"].round(2)
 
+charts_payload = [
+    {"title": "Marktaandeel 2026 vs. 2027 (%)", "spec": json.loads(fig_share.to_json())},
+    {"title": "Verschuiving in procentpunten", "spec": json.loads(fig_pp.to_json())},
+    {"title": "Netto-mutatie verzekerden 2027", "spec": json.loads(fig_mut.to_json())},
+    {"title": "Opbouw van de markt: 2026 → 2027", "spec": json.loads(fig_wf.to_json())},
+    {"title": "Gevoeligheidsanalyse prijsgevoeligheid (β)", "spec": json.loads(fig_sens.to_json())},
+]
+
 export_data = {
     "generated_at": datetime.now().strftime("%d-%m-%Y %H:%M"),
     "params": {
-        "overstap_pct": overstap_pct,
-        "prijsgevoeligheid": prijsgevoeligheid,
-        "gewicht_budget_pct": round(gewicht_budget * 100),
-        "schrik_effect_pct": schrik_effect_pct,
-        "gewicht_service_pct": gewicht_service_pct,
+        "overstap_pct": float(overstap_pct),
+        "prijsgevoeligheid": float(prijsgevoeligheid),
+        "gewicht_budget_pct": int(round(gewicht_budget * 100)),
+        "schrik_effect_pct": int(schrik_effect_pct),
+        "gewicht_service_pct": int(gewicht_service_pct),
         "fusie_vgz_onvz": bool(fusie_vgz_onvz),
-        "onvz_churn_extra": onvz_churn_extra,
-        "bevolkingsgroei_pct": bevolkingsgroei_pct,
+        "onvz_churn_extra": float(onvz_churn_extra),
+        "bevolkingsgroei_pct": float(bevolkingsgroei_pct),
         "onvz_deelportefeuille": int(onvz_deelportefeuille),
     },
     "kpi": {
         "totaal_2027": int(resultaat["Verzekerden_2027"].sum()),
-        "overstappers": totaal_overstappers,
+        "overstappers": int(totaal_overstappers),
         "winnaar": {
             "naam": str(grootste_winnaar["Concern"]),
             "aandeel": round(float(grootste_winnaar["Marktaandeel_2027"]), 2),
@@ -581,31 +603,32 @@ export_data = {
         },
     },
     "rows": tabel_export.to_dict(orient="records"),
-    "columns": list(tabel_export.columns),
+    "charts": charts_payload,
 }
 
 payload_json = json.dumps(export_data, ensure_ascii=False)
 
-# Export-HTML met Plotly.toImage()
 export_html = f"""
-<div style="font-family: Tahoma, sans-serif;">
+<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
   <button id="btn-pdf" style="
       background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-      color: white; border: none; padding: 12px 22px; border-radius: 8px;
-      font-size: 15px; font-weight: 600; cursor: pointer; margin-right: 10px;
-      box-shadow: 0 2px 6px rgba(14,165,233,0.3);">
+      color: white; border: none; padding: 11px 20px; border-radius: 8px;
+      font-size: 14px; font-weight: 600; cursor: pointer; margin-right: 10px;
+      box-shadow: 0 2px 6px rgba(14,165,233,0.25);">
     ⬇️ Download PDF-rapport
   </button>
   <button id="btn-xlsx" style="
       background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
-      color: white; border: none; padding: 12px 22px; border-radius: 8px;
-      font-size: 15px; font-weight: 600; cursor: pointer;
-      box-shadow: 0 2px 6px rgba(22,163,74,0.3);">
+      color: white; border: none; padding: 11px 20px; border-radius: 8px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(22,163,74,0.25);">
     ⬇️ Download Excel-bestand
   </button>
-  <span id="status" style="margin-left: 14px; color: #64748b; font-size: 13px;"></span>
+  <span id="status" style="margin-left: 12px; color: #475569; font-size: 13px;"></span>
 </div>
+<div id="offscreen-charts" style="position: fixed; left: -10000px; top: 0; width: 1000px; height: 520px; opacity: 0; pointer-events: none;"></div>
 
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -614,21 +637,37 @@ const DATA = {payload_json};
 const $status = document.getElementById('status');
 let FONT_NAME = 'helvetica';
 
-function fmtInt(n) {{
-    return new Intl.NumberFormat('nl-NL').format(Math.round(n));
+function cleanText(s) {{
+    return String(s ?? '').replace(/[\\u00a0\\u202f]/g, ' ').replace(/\\s+/g, ' ').trim();
 }}
+
+function fmtInt(n) {{
+    return cleanText(new Intl.NumberFormat('nl-NL').format(Math.round(Number(n) || 0)));
+}}
+
 function fmtMoney(n) {{
-    return '€ ' + new Intl.NumberFormat('nl-NL', {{minimumFractionDigits:2, maximumFractionDigits:2}}).format(n);
+    return cleanText('€ ' + new Intl.NumberFormat('nl-NL', {{
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    }}).format(Number(n) || 0));
+}}
+
+function bytesToBase64(bytes) {{
+    let bin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {{
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }}
+    return btoa(bin);
 }}
 
 const C = {{
     primary:   [15, 23, 42],
     accent:    [30, 64, 175],
-    accentLt:  [219, 234, 254],
     accentXlt: [239, 246, 255],
     muted:     [100, 116, 139],
     mutedLt:   [148, 163, 184],
-    text:      [51, 65, 85],
+    text:      [30, 41, 59],
     grid:      [226, 232, 240],
     white:     [255, 255, 255],
     zebra:     [248, 250, 252],
@@ -636,30 +675,31 @@ const C = {{
     amberDk:   [120, 53, 15],
 }};
 
-async function loadTahomaFont(doc) {{
+async function loadCleanFont(doc) {{
     try {{
         const url = 'https://cdn.jsdelivr.net/gh/googlefonts/opensans@main/fonts/ttf/OpenSans-Regular.ttf';
         const resp = await fetch(url);
         if (!resp.ok) return false;
         const buf = await resp.arrayBuffer();
-        const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-        doc.addFileToVFS('tahoma.ttf', b64);
-        doc.addFont('tahoma.ttf', 'Tahoma', 'normal');
-        FONT_NAME = 'Tahoma';
+        const b64 = bytesToBase64(new Uint8Array(buf));
+        doc.addFileToVFS('OpenSans-Regular.ttf', b64);
+        doc.addFont('OpenSans-Regular.ttf', 'OpenSans', 'normal');
+        FONT_NAME = 'OpenSans';
         return true;
     }} catch (e) {{
-        console.warn('Tahoma laden mislukt, fallback naar Helvetica:', e);
+        console.warn('Lettertype laden mislukt, fallback naar Helvetica:', e);
+        FONT_NAME = 'helvetica';
         return false;
     }}
 }}
 
 function setHeading(doc, size) {{
-    doc.setFont(FONT_NAME, 'bold');
+    doc.setFont(FONT_NAME, FONT_NAME === 'OpenSans' ? 'normal' : 'bold');
     doc.setFontSize(size);
     doc.setTextColor(...C.primary);
 }}
 function setSubheading(doc, size) {{
-    doc.setFont(FONT_NAME, 'bold');
+    doc.setFont(FONT_NAME, FONT_NAME === 'OpenSans' ? 'normal' : 'bold');
     doc.setFontSize(size);
     doc.setTextColor(...C.accent);
 }}
@@ -668,8 +708,8 @@ function setBody(doc, size) {{
     doc.setFontSize(size);
     doc.setTextColor(...C.text);
 }}
-function setBodyItalic(doc, size) {{
-    doc.setFont(FONT_NAME, 'italic');
+function setBodyMuted(doc, size) {{
+    doc.setFont(FONT_NAME, 'normal');
     doc.setFontSize(size);
     doc.setTextColor(...C.muted);
 }}
@@ -682,109 +722,123 @@ function drawFooter(doc, pageNum, totalPages) {{
     doc.setFontSize(7.5);
     doc.setTextColor(...C.mutedLt);
     doc.text('Simulatiemodel Marktaandeel Zorgverzekeraars 2027', 20, 287);
-    doc.text(DATA.generated_at, 105, 287, {{ align: 'center' }});
+    doc.text(cleanText(DATA.generated_at), 105, 287, {{ align: 'center' }});
     doc.text('Pagina ' + pageNum + ' van ' + totalPages, 190, 287, {{ align: 'right' }});
 }}
 
 function drawSectionHeader(doc, nummer, titel, y) {{
-    setSubheading(doc, 14);
-    doc.text(nummer + '.  ' + titel, 20, y);
+    if (y > 255) {{
+        doc.addPage();
+        y = 24;
+    }}
+    setSubheading(doc, 13.5);
+    doc.text(nummer + '. ' + cleanText(titel), 20, y);
     doc.setDrawColor(...C.accent);
-    doc.setLineWidth(0.6);
-    doc.line(20, y + 3, 60, y + 3);
-    return y + 12;
+    doc.setLineWidth(0.5);
+    doc.line(20, y + 2.5, 65, y + 2.5);
+    return y + 10;
 }}
 
 function drawSubHeader(doc, titel, y) {{
+    if (y > 260) {{
+        doc.addPage();
+        y = 24;
+    }}
     setHeading(doc, 10.5);
-    doc.text(titel, 20, y);
-    return y + 5;
+    doc.text(cleanText(titel), 20, y);
+    return y + 5.5;
 }}
 
 function drawBody(doc, tekst, y, width) {{
-    setBody(doc, 10);
-    const lines = doc.splitTextToSize(tekst, width || 170);
+    setBody(doc, 9.8);
+    const lines = doc.splitTextToSize(cleanText(tekst), width || 170);
     doc.text(lines, 20, y);
-    return y + lines.length * 4.6 + 3;
+    return y + lines.length * 4.5 + 3.5;
 }}
 
-function addChart(doc, b64, titel, y) {{
-    if (!b64) return y;
-    if (y > 210) {{
+function addChart(doc, item, y) {{
+    if (!item || !item.base64) return y;
+    const imgW = 170;
+    const imgH = 86;
+    const needed = imgH + 12;
+    if (y + needed > 276) {{
         doc.addPage();
-        y = 25;
+        y = 24;
     }}
     setHeading(doc, 10);
-    doc.text(titel, 20, y);
+    doc.text(cleanText(item.title), 20, y);
     y += 4;
-    const imgW = 170;
-    const imgH = 88;
-    doc.addImage('data:image/png;base64,' + b64, 'PNG', 20, y, imgW, imgH);
+    doc.addImage('data:image/png;base64,' + item.base64, 'PNG', 20, y, imgW, imgH);
     return y + imgH + 8;
 }}
 
-// ============================================================
-// Vastleggen via Plotly.toImage() — de enige betrouwbare manier
-// ============================================================
-async function grabChartImages() {{
-    await new Promise(r => setTimeout(r, 500));
-    const plots = Array.from(document.querySelectorAll('.js-plotly-plot'));
-    console.log('Aantal Plotly-grafieken gevonden:', plots.length);
-    const images = [];
-    for (let i = 0; i < plots.length && i < 5; i++) {{
-        const el = plots[i];
-        try {{
-            if (window.Plotly && typeof window.Plotly.toImage === 'function') {{
-                const dataUrl = await window.Plotly.toImage(el, {{
-                    format: 'png',
-                    width: 1000,
-                    height: 520,
-                    scale: 2,
-                }});
-                const base64 = dataUrl.replace(/^data:image\\/png;base64,/, '');
-                images.push(base64);
-                console.log('Grafiek ' + i + ' vastgelegd, lengte:', base64.length);
-            }} else {{
-                console.warn('Plotly.toImage niet beschikbaar');
-                images.push(null);
-            }}
-        }} catch (e) {{
-            console.warn('Grafiek ' + i + ' kon niet worden vastgelegd:', e);
-            images.push(null);
-        }}
+async function renderAllChartsToPng() {{
+    const container = document.getElementById('offscreen-charts');
+    container.innerHTML = '';
+    const results = [];
+
+    for (let i = 0; i < DATA.charts.length; i++) {{
+        const ch = DATA.charts[i];
+        $status.textContent = 'Grafiek ' + (i + 1) + ' van ' + DATA.charts.length + ' voorbereiden...';
+        const div = document.createElement('div');
+        div.style.width = '1000px';
+        div.style.height = '505px';
+        container.appendChild(div);
+
+        const layout = Object.assign({{}}, ch.spec.layout || {{}}, {{
+            width: 1000,
+            height: 505,
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
+            font: {{ family: 'Arial, sans-serif', size: 13, color: '#1e293b' }},
+            margin: {{ l: 65, r: 35, t: 35, b: 55 }},
+        }});
+
+        await Plotly.newPlot(div, ch.spec.data || [], layout, {{ staticPlot: true, displayModeBar: false }});
+        await new Promise(r => setTimeout(r, 80));
+
+        const dataUrl = await Plotly.toImage(div, {{
+            format: 'png',
+            width: 1000,
+            height: 505,
+            scale: 2,
+        }});
+        Plotly.purge(div);
+        div.remove();
+
+        const base64 = dataUrl.replace(/^data:image\\/png;base64,/, '');
+        results.push({{ title: ch.title, base64 }});
     }}
-    return images;
+    return results;
 }}
 
 document.getElementById('btn-pdf').addEventListener('click', async () => {{
     try {{
-        $status.textContent = 'Tahoma laden...';
+        $status.textContent = 'Lettertype laden...';
         const {{ jsPDF }} = window.jspdf;
         const doc = new jsPDF({{ orientation: 'portrait', unit: 'mm', format: 'a4' }});
-        await loadTahomaFont(doc);
+        await loadCleanFont(doc);
 
-        $status.textContent = 'Grafieken worden vastgelegd...';
-        const chartImages = await grabChartImages();
-        const validCharts = chartImages.filter(x => x !== null && x.length > 100);
-        console.log('Aantal geldige grafieken:', validCharts.length);
+        const renderedCharts = await renderAllChartsToPng();
+        const validCharts = renderedCharts.filter(c => c.base64 && c.base64.length > 100);
 
-        $status.textContent = 'PDF wordt gegenereerd...';
+        $status.textContent = 'PDF-pagina\'s opbouwen...';
 
         // ============ VOORPAGINA ============
         doc.setFillColor(...C.accent);
         doc.rect(20, 22, 3, 18, 'F');
 
-        setHeading(doc, 22);
+        setHeading(doc, 21);
         doc.text('Simulatiemodel Marktaandeel', 28, 30);
-        doc.text('Zorgverzekeraars 2027', 28, 40);
+        doc.text('Zorgverzekeraars 2027', 28, 39);
 
-        setBodyItalic(doc, 11);
-        doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 28, 48);
+        setBodyMuted(doc, 10.5);
+        doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 28, 47);
 
-        let y = 70;
-        setHeading(doc, 12);
-        doc.text('Rapportgegevens', 20, y);
-        y += 6;
+        let y = 68;
+        setHeading(doc, 11.5);
+        doc.text('Rapportgegevens en scenario-instellingen', 20, y);
+        y += 4;
         doc.setDrawColor(...C.grid);
         doc.setLineWidth(0.3);
         doc.line(20, y, 190, y);
@@ -792,25 +846,24 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
 
         const meta = [
             ['Gegenereerd op', DATA.generated_at],
-            ['Overstappercentage', DATA.params.overstap_pct.toFixed(1) + '%'],
-            ['Prijsgevoeligheid (β)', DATA.params.prijsgevoeligheid.toFixed(2)],
+            ['Overstappercentage', DATA.params.overstap_pct.toFixed(1).replace('.', ',') + '%'],
+            ['Prijsgevoeligheid (β)', DATA.params.prijsgevoeligheid.toFixed(2).replace('.', ',')],
             ['Focus budgetpolis', DATA.params.gewicht_budget_pct + '%'],
             ['Schrik-effect', DATA.params.schrik_effect_pct + '%'],
             ['Belang service', DATA.params.gewicht_service_pct + '%'],
             ['Fusie ONVZ → VGZ', DATA.params.fusie_vgz_onvz ? 'Ja' : 'Nee'],
-            ['Bevolkingsgroei', (DATA.params.bevolkingsgroei_pct > 0 ? '+' : '') + DATA.params.bevolkingsgroei_pct.toFixed(1) + '%'],
+            ['Bevolkingsgroei', (DATA.params.bevolkingsgroei_pct > 0 ? '+' : '') + DATA.params.bevolkingsgroei_pct.toFixed(1).replace('.', ',') + '%'],
         ];
-        setBody(doc, 10);
         meta.forEach(([k, v]) => {{
-            doc.setTextColor(...C.muted);
-            doc.text(k, 20, y);
-            doc.setTextColor(...C.text);
-            doc.text(String(v), 85, y);
+            setBodyMuted(doc, 9.8);
+            doc.text(cleanText(k), 20, y);
+            setBody(doc, 9.8);
+            doc.text(cleanText(v), 88, y);
             y += 5.5;
         }});
 
         y += 8;
-        setHeading(doc, 12);
+        setHeading(doc, 11.5);
         doc.text('Managementsamenvatting', 20, y);
         y += 6;
 
@@ -820,81 +873,68 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             'Dit rapport presenteert de verwachte verschuiving van marktaandelen tussen ' +
             'zorgverzekeraars in 2027. Op basis van de gekozen scenario-parameters verliest ' +
             verliezer.naam + ' naar verwachting ' + fmtInt(Math.abs(verliezer.mutatie)) +
-            ' verzekerden (' + verliezer.pp.toFixed(2) + ' procentpunt), terwijl ' +
+            ' verzekerden (' + verliezer.pp.toFixed(2).replace('.', ',') + ' procentpunt), terwijl ' +
             winnaar.naam + ' de grootste groeier is met +' + fmtInt(winnaar.mutatie) +
-            ' verzekerden (' + (winnaar.pp > 0 ? '+' : '') + winnaar.pp.toFixed(2) +
-            ' procentpunt). De totale markt groeit naar ' + fmtInt(DATA.kpi.totaal_2027) +
-            ' verzekerden. Naar schatting stappen circa ' + fmtInt(DATA.kpi.overstappers) +
-            ' verzekerden over. De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning.';
+            ' verzekerden (' + (winnaar.pp > 0 ? '+' : '') + winnaar.pp.toFixed(2).replace('.', ',') +
+            ' procentpunt). De totale markt komt uit op ' + fmtInt(DATA.kpi.totaal_2027) +
+            ' verzekerden, met naar schatting circa ' + fmtInt(DATA.kpi.overstappers) +
+            ' overstappers. De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning.';
         y = drawBody(doc, samenvatting, y, 170);
 
         if (DATA.params.fusie_vgz_onvz) {{
             y += 3;
             doc.setFillColor(...C.amberLt);
-            doc.rect(20, y - 3, 170, 13, 'F');
-            doc.setFont(FONT_NAME, 'bold');
-            doc.setFontSize(8.5);
+            doc.rect(20, y - 3, 170, 14, 'F');
+            doc.setFont(FONT_NAME, 'normal');
+            doc.setFontSize(8.8);
             doc.setTextColor(...C.amberDk);
             const fusieText = 'ONVZ is per 1-1-2027 opgegaan in VGZ. De 2026-cijfers van ONVZ (' +
                 fmtInt(DATA.params.onvz_deelportefeuille) + ' verzekerden) zijn bij VGZ opgeteld.';
-            doc.text(doc.splitTextToSize(fusieText, 162), 23, y + 2);
-            y += 17;
+            doc.text(doc.splitTextToSize(cleanText(fusieText), 164), 23, y + 2.5);
+            y += 18;
         }}
 
-        // ============ PAGINA 2: KPI'S + GRAFIEKEN ============
+        // ============ KERNCIJFERS + GRAFIEKEN ============
         doc.addPage();
-        y = 25;
+        y = 24;
         y = drawSectionHeader(doc, '1', 'Kerncijfers', y);
 
         const kpiRows = [
             ['Totaal verzekerden 2027', fmtInt(DATA.kpi.totaal_2027) + ' verzekerden'],
-            ['Overstappers (schatting)', '~' + fmtInt(DATA.kpi.overstappers) + ' (' + DATA.params.overstap_pct.toFixed(1) + '% van markt)'],
-            ['Grootste groeier', winnaar.naam + '  ·  +' + fmtInt(winnaar.mutatie) + ' (' + (winnaar.pp > 0 ? '+' : '') + winnaar.pp.toFixed(2) + '%-pt)'],
-            ['Grootste daler', verliezer.naam + '  ·  ' + fmtInt(verliezer.mutatie) + ' (' + verliezer.pp.toFixed(2) + '%-pt)'],
+            ['Overstappers (schatting)', '~' + fmtInt(DATA.kpi.overstappers) + ' (' + DATA.params.overstap_pct.toFixed(1).replace('.', ',') + '% van markt)'],
+            ['Grootste groeier', winnaar.naam + ' - +' + fmtInt(winnaar.mutatie) + ' (' + (winnaar.pp > 0 ? '+' : '') + winnaar.pp.toFixed(2).replace('.', ',') + '%-pt)'],
+            ['Grootste daler', verliezer.naam + ' - ' + fmtInt(verliezer.mutatie) + ' (' + verliezer.pp.toFixed(2).replace('.', ',') + '%-pt)'],
         ];
         doc.autoTable({{
             startY: y,
             head: [['KPI', 'Waarde']],
             body: kpiRows,
             theme: 'plain',
-            headStyles: {{ font: FONT_NAME, fontStyle: 'bold', fontSize: 9, textColor: C.primary, fillColor: C.accentXlt }},
-            bodyStyles: {{ font: FONT_NAME, fontSize: 10, textColor: C.text }},
-            columnStyles: {{ 0: {{ fontStyle: 'bold', cellWidth: 55 }}, 1: {{ cellWidth: 115 }} }},
+            headStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 9, textColor: C.primary, fillColor: C.accentXlt }},
+            bodyStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 9.5, textColor: C.text }},
+            columnStyles: {{ 0: {{ cellWidth: 58 }}, 1: {{ cellWidth: 112 }} }},
             styles: {{ cellPadding: 3, lineColor: C.grid, lineWidth: 0.2 }},
             margin: {{ left: 20, right: 20 }},
         }});
         y = doc.lastAutoTable.finalY + 10;
 
         y = drawSectionHeader(doc, '2', 'Grafische analyse', y);
-
-        const chartTitles = [
-            'Marktaandeel 2026 vs. 2027 (%)',
-            'Verschuiving in procentpunten',
-            'Netto-mutatie verzekerden 2027',
-            'Opbouw van de markt: 2026 → 2027',
-            'Gevoeligheidsanalyse prijsgevoeligheid (β)',
-        ];
         for (let i = 0; i < validCharts.length; i++) {{
-            y = addChart(doc, validCharts[i], chartTitles[i] || ('Grafiek ' + (i + 1)), y);
-        }}
-        if (validCharts.length === 0) {{
-            setBodyItalic(doc, 10);
-            doc.text('Grafieken zijn niet ingesloten.', 20, y);
-            y += 8;
+            y = addChart(doc, validCharts[i], y);
         }}
 
         // ============ DETAILTABEL ============
         doc.addPage();
-        y = 25;
+        y = 24;
         y = drawSectionHeader(doc, '3', 'Detailoverzicht per concern', y);
 
         const body = DATA.rows.map(r => [
-            r.Concern,
+            cleanText(r.Concern),
             fmtInt(r.Verzekerden_2026),
             fmtInt(r.Verzekerden_2027),
-            r.Marktaandeel_2026.toFixed(2) + '%',
-            r.Marktaandeel_2027.toFixed(2) + '%',
-            (r.Verschil_Procentpunt > 0 ? '+' : '') + r.Verschil_Procentpunt.toFixed(2),
+            r.Marktaandeel_2026.toFixed(2).replace('.', ',') + '%',
+            r.Marktaandeel_2027.toFixed(2).replace('.', ',') + '%',
+            (r.Verschil_Procentpunt > 0 ? '+' : '') + r.Verschil_Procentpunt.toFixed(2).replace('.', ','),
             (r.Netto_Mutatie > 0 ? '+' : '') + fmtInt(r.Netto_Mutatie),
             fmtMoney(r.Eff_Premie_2027),
             (r.Premie_Stijging > 0 ? '+' : '') + fmtMoney(r.Premie_Stijging),
@@ -905,8 +945,8 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             head: [['Concern', 'Verz. 2026', 'Verz. 2027', 'Aand. 2026', 'Aand. 2027', 'Δ %-pt', 'Netto mut.', 'Eff. premie', 'Premie stijg.']],
             body: body,
             theme: 'striped',
-            headStyles: {{ font: FONT_NAME, fontStyle: 'bold', fontSize: 8, textColor: C.white, fillColor: C.accent }},
-            bodyStyles: {{ font: FONT_NAME, fontSize: 8.5, textColor: C.text }},
+            headStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 8, textColor: C.white, fillColor: C.accent }},
+            bodyStyles: {{ font: FONT_NAME, fontStyle: 'normal', fontSize: 8.2, textColor: C.text }},
             alternateRowStyles: {{ fillColor: C.zebra }},
             styles: {{ cellPadding: 2, lineColor: C.grid, lineWidth: 0.15 }},
             columnStyles: {{
@@ -920,7 +960,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
 
         // ============ TOELICHTING ============
         doc.addPage();
-        y = 25;
+        y = 24;
         y = drawSectionHeader(doc, '4', 'Toelichting', y);
 
         y = drawBody(doc,
@@ -929,7 +969,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             'effectieve maandpremie (gewogen gemiddelde van budget- en hoofdpolis), ' +
             'de service-score en de naamsbekendheid van elke verzekeraar. ' +
             'Overstappers verdelen zich over de verzekeraars op basis van deze factoren.', y, 170);
-        y += 4;
+        y += 3;
 
         y = drawBody(doc,
             'De scenario-parameters (overstappercentage, prijsgevoeligheid, schrik-effect, ' +
@@ -937,7 +977,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             'De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning en communicatie. ' +
             'Het model houdt geen rekening met dynamische reacties van verzekeraars op ' +
             'marktaandeelverlies of met segmentatie naar klanttype.', y, 170);
-        y += 6;
+        y += 5;
 
         y = drawSubHeader(doc, 'Belangrijke aannames', y);
         const aannames = [
@@ -946,11 +986,11 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             'De markt groeit met het ingestelde bevolkingsgroeipercentage; er is geen dynamisch evenwicht.',
             'De uitkomsten zijn indicatief en geen beleggings- of verzekeringsadvies.',
         ];
-        setBody(doc, 10);
+        setBody(doc, 9.8);
         aannames.forEach(a => {{
-            const lines = doc.splitTextToSize('•  ' + a, 166);
+            const lines = doc.splitTextToSize('- ' + cleanText(a), 166);
             doc.text(lines, 22, y);
-            y += lines.length * 4.6 + 2;
+            y += lines.length * 4.5 + 2;
         }});
 
         const totalPages = doc.internal.getNumberOfPages();
@@ -960,7 +1000,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         }}
 
         doc.save('simulatiemodel_marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.pdf');
-        $status.textContent = '✅ PDF gedownload (' + validCharts.length + ' grafieken).';
+        $status.textContent = '✅ PDF gedownload (' + validCharts.length + ' van ' + DATA.charts.length + ' grafieken).';
     }} catch (err) {{
         $status.textContent = '❌ Fout bij PDF: ' + err.message;
         console.error(err);
