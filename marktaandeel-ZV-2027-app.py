@@ -148,7 +148,7 @@ schrik_effect_pct = st.sidebar.slider(
     help="Extra overstapkans bovenop de basis, alleen voor verzekeraars die MÉÉR dan "
          "het marktgemiddelde stijgen. De waarde is een percentage van de verzekerden "
          "van die verzekeraar, per €10/maand dat de stijging boven het marktgemiddelde ligt. "
-         "Zie het voorbeeld onderaan de pagina.",
+         "Zie de groene uitlegbox onder de KPI's.",
 )
 schrik_effect = schrik_effect_pct / 100.0
 
@@ -248,31 +248,6 @@ with st.expander("💶 Pas eventueel de 2027-maandpremies handmatig aan", expand
 
 df = df_gehergroepeerd[["Concern", "Verzekerden_2026", "Marktaandeel_2026"]].merge(
     edited_df, on="Concern", how="left"
-)
-
-
-# =========================================================
-# 5b. Live-uitleg schrik-effect
-# =========================================================
-_eff_2026 = gewicht_budget * df["Budget_2026"] + (1 - gewicht_budget) * df["Hoofd_2026"]
-_eff_2027 = gewicht_budget * df["Budget_2027"] + (1 - gewicht_budget) * df["Hoofd_2027"]
-_stijging = _eff_2027 - _eff_2026
-_gem_stijging = float(np.average(_stijging, weights=df["Verzekerden_2026"]))
-_max_stijging = float(_stijging.max())
-_max_naam = str(df.loc[_stijging.idxmax(), "Concern"])
-_extra_boven_gem = max(0.0, _max_stijging - _gem_stijging)
-_extra_kans_pct = min(schrik_effect_pct * (_extra_boven_gem / 10.0), 45.0 - overstap_pct)
-
-voorbeeld(
-    f"💡 <b>Zo werkt het schrik-effect (nu {schrik_effect_pct}%):</b> "
-    f"de markt stijgt gemiddeld <b>€{_gem_stijging:.2f}/maand</b>. "
-    f"De sterkste stijger is <b>{_max_naam}</b> met "
-    f"<b>€{_max_stijging:.2f}/maand</b> (dus €{_extra_boven_gem:.2f} boven het gemiddelde). "
-    f"Elke €10/maand boven het gemiddelde geeft {schrik_effect_pct}% extra overstapkans; "
-    f"voor {_max_naam} is dat {schrik_effect_pct}% × ({_extra_boven_gem:.1f}/10) = "
-    f"<b>{_extra_kans_pct:.1f}%</b> extra bovenop de basis van {overstap_pct:.1f}%. "
-    f"Totaal: <b>{overstap_pct + _extra_kans_pct:.1f}%</b> van de verzekerden van "
-    f"{_max_naam} stapt over."
 )
 
 
@@ -380,6 +355,30 @@ kpi4.metric(f"📉 Grootste daler: {grootste_verliezer['Concern']}",
             f"{grootste_verliezer['Marktaandeel_2027']:.1f}%",
             f"{nl_int(grootste_verliezer['Netto_Mutatie'])} "
             f"({grootste_verliezer['Verschil_Procentpunt']:+.2f}%-pt)")
+
+# =========================================================
+# 7b. Live-uitleg schrik-effect — direct onder de KPI's
+# =========================================================
+_eff_2026 = gewicht_budget * df["Budget_2026"] + (1 - gewicht_budget) * df["Hoofd_2026"]
+_eff_2027 = gewicht_budget * df["Budget_2027"] + (1 - gewicht_budget) * df["Hoofd_2027"]
+_stijging = _eff_2027 - _eff_2026
+_gem_stijging = float(np.average(_stijging, weights=df["Verzekerden_2026"]))
+_max_stijging = float(_stijging.max())
+_max_naam = str(df.loc[_stijging.idxmax(), "Concern"])
+_extra_boven_gem = max(0.0, _max_stijging - _gem_stijging)
+_extra_kans_pct = min(schrik_effect_pct * (_extra_boven_gem / 10.0), 45.0 - overstap_pct)
+
+voorbeeld(
+    f"💡 <b>Zo werkt het schrik-effect (nu {schrik_effect_pct}%):</b> "
+    f"de markt stijgt gemiddeld <b>€{_gem_stijging:.2f}/maand</b>. "
+    f"De sterkste stijger is <b>{_max_naam}</b> met "
+    f"<b>€{_max_stijging:.2f}/maand</b> (dus €{_extra_boven_gem:.2f} boven het gemiddelde). "
+    f"Elke €10/maand boven het gemiddelde geeft {schrik_effect_pct}% extra overstapkans; "
+    f"voor {_max_naam} is dat {schrik_effect_pct}% × ({_extra_boven_gem:.1f}/10) = "
+    f"<b>{_extra_kans_pct:.1f}%</b> extra bovenop de basis van {overstap_pct:.1f}%. "
+    f"Totaal: <b>{overstap_pct + _extra_kans_pct:.1f}%</b> van de verzekerden van "
+    f"{_max_naam} stapt over."
+)
 
 st.markdown("---")
 
