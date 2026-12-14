@@ -28,6 +28,7 @@ van premiestelling en keuzegedrag van consumenten.
 - [Beperkingen en aannames](#beperkingen-en-aannames)
 - [Technische architectuur](#technische-architectuur)
 - [Licentie](#licentie)
+- [Disclaimer](#disclaimer)
 
 ---
 
@@ -384,12 +385,37 @@ Gebruik de uitkomsten niet als beleggings- of verzekeringsadvies.
 
 ---
 
-## Contact
+## Disclaimer
 
-Voor vragen of suggesties: open een issue op GitHub of neem contact op via
-LinkedIn.
+Dit project is ontwikkeld met behulp van DeepSeek als AI-assistent. De auteur
+heeft de actuariële logica niet volledig gevalideerd en de scenario's niet
+uitvoerig getest.
+
+**Algemene disclaimer**
+
+Deze applicatie en de daarin getoonde uitkomsten zijn uitsluitend bedoeld
+voor educatieve en communicatieve doeleinden. Het model is indicatief en
+vormt op geen enkele wijze een voorspelling, advies of aanbeveling — niet
+voor beleggingen, niet voor verzekeringen en niet voor enige andere
+financiële of juridische beslissing.
+
+De auteur aanvaardt **geen enkele aansprakelijkheid** voor directe of
+indirecte schade, verliezen of gevolgen die voortvloeien uit het gebruik
+van deze applicatie, de daarin getoonde uitkomsten of de daaraan ontleende
+interpretaties. Gebruik van de applicatie is geheel voor eigen risico.
+
+De applicatie is geen officieel product van enige zorgverzekeraar,
+toezichthouder of overheidsinstantie. Genoemde merk- en handelsnamen zijn
+eigendom van hun respectieve eigenaren en worden uitsluitend gebruikt ter
+identificatie.
+
+Aan de juistheid, volledigheid of actualiteit van de gebruikte gegevens en
+berekeningen kunnen geen rechten worden ontleend. De auteur behoudt zich het
+recht voor de applicatie op elk moment en zonder voorafgaande kennisgeving
+te wijzigen, aan te passen of te verwijderen.
 
 ---
 
 *Dit project is ontwikkeld met behulp van DeepSeek als AI-assistent. De
-auteur heeft de actuariële logica gevalideerd en de scenario's getest.*
+auteur heeft de actuariële logica niet volledig gevalideerd en de scenario's
+niet uitvoerig getest.*
