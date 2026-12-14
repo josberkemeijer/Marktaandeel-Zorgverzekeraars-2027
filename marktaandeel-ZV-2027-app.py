@@ -1053,7 +1053,7 @@ st.markdown("---")
 
 # Pas deze URL aan naar jouw eigen GitHub-repository
 GITHUB_README_URL = (
-    "https://github.com/<jouw-gebruikersnaam>/marktaandeel-zorgverzekeraars-2027#readme"
+    "https://github.com/josberkemeijer/marktaandeel-zorgverzekeraars-2027#readme"
 )
 
 col_info, col_disc = st.columns(2)
