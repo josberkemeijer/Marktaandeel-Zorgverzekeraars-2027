@@ -411,7 +411,7 @@ with tab1:
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         margin=dict(l=10, r=10, t=30, b=10), height=440,
     )
-    st.plotly_chart(fig_share, use_container_width=True)
+    st.plotly_chart(fig_share, use_container_width=True, key="tab_share")
 
     st.subheader("Verschuiving in procentpunten")
     gesorteerd_pp = resultaat.sort_values("Verschil_Procentpunt")
@@ -425,7 +425,7 @@ with tab1:
     ))
     fig_pp.update_layout(xaxis_title="Verschil marktaandeel (procentpunt)",
                          margin=dict(l=10, r=10, t=20, b=10), height=400)
-    st.plotly_chart(fig_pp, use_container_width=True)
+    st.plotly_chart(fig_pp, use_container_width=True, key="tab_pp")
 
 with tab2:
     uitleg("Netto-mutatie = verzekerden 2027 minus verzekerden 2026. Groen = groei, rood = krimp.")
@@ -440,7 +440,7 @@ with tab2:
     ))
     fig_mut.update_layout(xaxis_title="Netto mutatie (aantal verzekerden)",
                           margin=dict(l=10, r=10, t=20, b=10), height=440)
-    st.plotly_chart(fig_mut, use_container_width=True)
+    st.plotly_chart(fig_mut, use_container_width=True, key="tab_mut")
 
     st.subheader("Opbouw van de markt: 2026 → 2027")
     fig_wf = go.Figure(go.Waterfall(
@@ -462,7 +462,7 @@ with tab2:
     ))
     fig_wf.update_layout(yaxis_title="Aantal verzekerden",
                          margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
-    st.plotly_chart(fig_wf, use_container_width=True)
+    st.plotly_chart(fig_wf, use_container_width=True, key="tab_wf")
 
 with tab3:
     uitleg(
@@ -526,11 +526,11 @@ with tab4:
         height=420, margin=dict(l=10, r=10, t=30, b=10),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
-    st.plotly_chart(fig_sens, use_container_width=True)
+    st.plotly_chart(fig_sens, use_container_width=True, key="tab_sens")
 
 
 # =========================================================
-# 9. EXPORT — PDF met Tahoma, grafieken via html2canvas
+# 9. EXPORT — grafieken standaard zichtbaar, betrouwbaar in PDF
 # =========================================================
 st.markdown("---")
 st.subheader("📄 Exporteer resultaten")
@@ -540,89 +540,95 @@ uitleg(
     "De Excel bevat alle kolommen en de scenario-parameters."
 )
 
-# Extra export-container met alle grafieken zichtbaar (voor html2canvas)
-with st.expander("📊 Grafieken (worden gebruikt voor de PDF-export)", expanded=False):
-    fig_share_export = go.Figure()
-    fig_share_export.add_trace(go.Bar(
-        x=resultaat["Concern"], y=resultaat["Marktaandeel_2026"],
-        name="2026 (Werkelijk)", marker_color="#94a3b8",
-    ))
-    fig_share_export.add_trace(go.Bar(
-        x=resultaat["Concern"], y=resultaat["Marktaandeel_2027"],
-        name="2027 (Prognose)", marker_color="#0ea5e9",
-    ))
-    fig_share_export.update_layout(
-        barmode="group", yaxis_title="Marktaandeel (%)",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        margin=dict(l=10, r=10, t=30, b=10), height=440,
-    )
-    st.plotly_chart(fig_share_export, use_container_width=True, key="exp_share")
+# =========================================================
+# 9a. Grafieken standaard zichtbaar (voor html2canvas)
+# =========================================================
+st.markdown("### 📊 Grafieken")
 
-    gesorteerd_pp_exp = resultaat.sort_values("Verschil_Procentpunt")
-    kleuren_pp_exp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_pp_exp["Verschil_Procentpunt"]]
-    fig_pp_export = go.Figure(go.Bar(
-        x=gesorteerd_pp_exp["Verschil_Procentpunt"], y=gesorteerd_pp_exp["Concern"],
-        orientation="h", marker_color=kleuren_pp_exp,
-        text=[f"{v:+.2f}%-pt" for v in gesorteerd_pp_exp["Verschil_Procentpunt"]],
-        textposition="outside",
+fig_share_export = go.Figure()
+fig_share_export.add_trace(go.Bar(
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2026"],
+    name="2026 (Werkelijk)", marker_color="#94a3b8",
+))
+fig_share_export.add_trace(go.Bar(
+    x=resultaat["Concern"], y=resultaat["Marktaandeel_2027"],
+    name="2027 (Prognose)", marker_color="#0ea5e9",
+))
+fig_share_export.update_layout(
+    barmode="group", yaxis_title="Marktaandeel (%)",
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    margin=dict(l=10, r=10, t=30, b=10), height=440,
+)
+st.plotly_chart(fig_share_export, use_container_width=True, key="exp_share")
+
+gesorteerd_pp_exp = resultaat.sort_values("Verschil_Procentpunt")
+kleuren_pp_exp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_pp_exp["Verschil_Procentpunt"]]
+fig_pp_export = go.Figure(go.Bar(
+    x=gesorteerd_pp_exp["Verschil_Procentpunt"], y=gesorteerd_pp_exp["Concern"],
+    orientation="h", marker_color=kleuren_pp_exp,
+    text=[f"{v:+.2f}%-pt" for v in gesorteerd_pp_exp["Verschil_Procentpunt"]],
+    textposition="outside",
+))
+fig_pp_export.update_layout(xaxis_title="Verschil marktaandeel (procentpunt)",
+                            margin=dict(l=10, r=10, t=20, b=10), height=400)
+st.plotly_chart(fig_pp_export, use_container_width=True, key="exp_pp")
+
+gesorteerd_exp = resultaat.sort_values("Netto_Mutatie")
+kleuren_exp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_exp["Netto_Mutatie"]]
+fig_mut_export = go.Figure(go.Bar(
+    x=gesorteerd_exp["Netto_Mutatie"], y=gesorteerd_exp["Concern"],
+    orientation="h", marker_color=kleuren_exp,
+    text=[nl_int(v) for v in gesorteerd_exp["Netto_Mutatie"]],
+    textposition="outside",
+))
+fig_mut_export.update_layout(xaxis_title="Netto mutatie (aantal verzekerden)",
+                             margin=dict(l=10, r=10, t=20, b=10), height=440)
+st.plotly_chart(fig_mut_export, use_container_width=True, key="exp_mut")
+
+fig_wf_export = go.Figure(go.Waterfall(
+    name="Marktomvang", orientation="v",
+    measure=["absolute", "relative", "relative", "relative", "total"],
+    x=["Verzekerden 2026", "Basis-overstap", "Extra ONVZ-overstap",
+       "Nieuwe aanwas", "Verzekerden 2027"],
+    y=[
+        resultaat["Verzekerden_2026"].sum(),
+        -int(resultaat["Verzekerden_2026"].sum() * overstap_pct / 100),
+        -int(onvz_deelportefeuille * onvz_churn_extra / 100) if fusie_vgz_onvz else 0,
+        int(resultaat["Verzekerden_2026"].sum() * bevolkingsgroei_pct / 100),
+        resultaat["Verzekerden_2027"].sum(),
+    ],
+    connector={"line": {"color": "#94a3b8"}},
+    decreasing={"marker": {"color": "#dc2626"}},
+    increasing={"marker": {"color": "#16a34a"}},
+    totals={"marker": {"color": "#0ea5e9"}},
+))
+fig_wf_export.update_layout(yaxis_title="Aantal verzekerden",
+                            margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
+st.plotly_chart(fig_wf_export, use_container_width=True, key="exp_wf")
+
+fig_sens_export = go.Figure()
+kleuren_lijn_exp = ["#0ea5e9", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6"]
+for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
+    subset = gevoeligheid_df[gevoeligheid_df["Grootste"] == concern]
+    fig_sens_export.add_trace(go.Scatter(
+        x=subset["Beta"], y=subset["Marktaandeel"],
+        mode="lines+markers", name=concern,
+        line=dict(width=3, color=kleuren_lijn_exp[i % len(kleuren_lijn_exp)]),
+        marker=dict(size=8),
     ))
-    fig_pp_export.update_layout(xaxis_title="Verschil marktaandeel (procentpunt)",
-                                margin=dict(l=10, r=10, t=20, b=10), height=400)
-    st.plotly_chart(fig_pp_export, use_container_width=True, key="exp_pp")
+fig_sens_export.add_vline(x=prijsgevoeligheid, line_dash="dash", line_color="#64748b",
+                          annotation_text=f"Huidige β = {prijsgevoeligheid:.2f}",
+                          annotation_position="top")
+fig_sens_export.update_layout(
+    xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
+    height=420, margin=dict(l=10, r=10, t=30, b=10),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+)
+st.plotly_chart(fig_sens_export, use_container_width=True, key="exp_sens")
 
-    gesorteerd_exp = resultaat.sort_values("Netto_Mutatie")
-    kleuren_exp = ["#dc2626" if v < 0 else "#16a34a" for v in gesorteerd_exp["Netto_Mutatie"]]
-    fig_mut_export = go.Figure(go.Bar(
-        x=gesorteerd_exp["Netto_Mutatie"], y=gesorteerd_exp["Concern"],
-        orientation="h", marker_color=kleuren_exp,
-        text=[nl_int(v) for v in gesorteerd_exp["Netto_Mutatie"]],
-        textposition="outside",
-    ))
-    fig_mut_export.update_layout(xaxis_title="Netto mutatie (aantal verzekerden)",
-                                 margin=dict(l=10, r=10, t=20, b=10), height=440)
-    st.plotly_chart(fig_mut_export, use_container_width=True, key="exp_mut")
-
-    fig_wf_export = go.Figure(go.Waterfall(
-        name="Marktomvang", orientation="v",
-        measure=["absolute", "relative", "relative", "relative", "total"],
-        x=["Verzekerden 2026", "Basis-overstap", "Extra ONVZ-overstap",
-           "Nieuwe aanwas", "Verzekerden 2027"],
-        y=[
-            resultaat["Verzekerden_2026"].sum(),
-            -int(resultaat["Verzekerden_2026"].sum() * overstap_pct / 100),
-            -int(onvz_deelportefeuille * onvz_churn_extra / 100) if fusie_vgz_onvz else 0,
-            int(resultaat["Verzekerden_2026"].sum() * bevolkingsgroei_pct / 100),
-            resultaat["Verzekerden_2027"].sum(),
-        ],
-        connector={"line": {"color": "#94a3b8"}},
-        decreasing={"marker": {"color": "#dc2626"}},
-        increasing={"marker": {"color": "#16a34a"}},
-        totals={"marker": {"color": "#0ea5e9"}},
-    ))
-    fig_wf_export.update_layout(yaxis_title="Aantal verzekerden",
-                                margin=dict(l=10, r=10, t=20, b=10), height=380, showlegend=False)
-    st.plotly_chart(fig_wf_export, use_container_width=True, key="exp_wf")
-
-    fig_sens_export = go.Figure()
-    kleuren_lijn_exp = ["#0ea5e9", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6"]
-    for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
-        subset = gevoeligheid_df[gevoeligheid_df["Grootste"] == concern]
-        fig_sens_export.add_trace(go.Scatter(
-            x=subset["Beta"], y=subset["Marktaandeel"],
-            mode="lines+markers", name=concern,
-            line=dict(width=3, color=kleuren_lijn_exp[i % len(kleuren_lijn_exp)]),
-            marker=dict(size=8),
-        ))
-    fig_sens_export.add_vline(x=prijsgevoeligheid, line_dash="dash", line_color="#64748b",
-                              annotation_text=f"Huidige β = {prijsgevoeligheid:.2f}",
-                              annotation_position="top")
-    fig_sens_export.update_layout(
-        xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
-        height=420, margin=dict(l=10, r=10, t=30, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    )
-    st.plotly_chart(fig_sens_export, use_container_width=True, key="exp_sens")
-
+# =========================================================
+# 9b. Data voor export
+# =========================================================
 tabel_export = resultaat[[
     "Concern", "Verzekerden_2026", "Verzekerden_2027",
     "Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
@@ -671,6 +677,9 @@ export_data = {
 
 payload_json = json.dumps(export_data, ensure_ascii=False)
 
+# =========================================================
+# 9c. Export-HTML
+# =========================================================
 export_html = f"""
 <div style="font-family: Tahoma, sans-serif;">
   <button id="btn-pdf" style="
@@ -697,7 +706,7 @@ export_html = f"""
 <script>
 const DATA = {payload_json};
 const $status = document.getElementById('status');
-let FONT_NAME = 'helvetica';  // fallback als Tahoma niet laadt
+let FONT_NAME = 'helvetica';
 
 function fmtInt(n) {{
     return new Intl.NumberFormat('nl-NL').format(Math.round(n));
@@ -721,14 +730,10 @@ const C = {{
     amberDk:   [120, 53, 15],
 }};
 
-// Probeer Tahoma TTF te laden van CDN en in te sluiten in jsPDF
 async function loadTahomaFont(doc) {{
     try {{
-        const urls = [
-            'https://cdn.jsdelivr.net/gh/googlefonts/opensans@main/fonts/ttf/OpenSans-Regular.ttf',
-            'https://cdn.jsdelivr.net/npm/@fontsource/tahoma@4.5.0/files/tahoma-latin-400-normal.woff',
-        ];
-        const resp = await fetch(urls[0]);
+        const url = 'https://cdn.jsdelivr.net/gh/googlefonts/opensans@main/fonts/ttf/OpenSans-Regular.ttf';
+        const resp = await fetch(url);
         if (!resp.ok) return false;
         const buf = await resp.arrayBuffer();
         const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -813,15 +818,26 @@ function addChart(doc, b64, titel, y) {{
 }}
 
 async function grabChartImages() {{
-    const plotlyDivs = document.querySelectorAll('.js-plotly-plot');
+    await new Promise(r => setTimeout(r, 300));
+    const allPlots = document.querySelectorAll('.js-plotly-plot');
+    const visiblePlots = Array.from(allPlots).filter(el => {{
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    }});
     const images = [];
-    for (let i = 0; i < plotlyDivs.length && i < 5; i++) {{
+    for (let i = 0; i < visiblePlots.length && i < 5; i++) {{
+        const el = visiblePlots[i];
         try {{
-            const canvas = await html2canvas(plotlyDivs[i], {{
+            if (window.Plotly && el && el.data) {{
+                window.Plotly.Plots.resize(el);
+            }}
+            await new Promise(r => requestAnimationFrame(r));
+            const canvas = await html2canvas(el, {{
                 backgroundColor: '#ffffff',
                 scale: 2,
                 logging: false,
-                useCORS: true
+                useCORS: true,
+                allowTaint: true,
             }});
             images.push(canvas.toDataURL('image/png'));
         }} catch (e) {{
@@ -841,6 +857,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
 
         $status.textContent = 'Grafieken worden vastgelegd...';
         const chartImages = await grabChartImages();
+        const validCharts = chartImages.filter(x => x !== null);
 
         $status.textContent = 'PDF wordt gegenereerd...';
 
@@ -948,11 +965,10 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             'Opbouw van de markt: 2026 → 2027',
             'Gevoeligheidsanalyse prijsgevoeligheid (β)',
         ];
-        for (let i = 0; i < chartImages.length; i++) {{
-            if (!chartImages[i]) continue;
-            y = addChart(doc, chartImages[i], chartTitles[i] || ('Grafiek ' + (i + 1)), y);
+        for (let i = 0; i < validCharts.length; i++) {{
+            y = addChart(doc, validCharts[i], chartTitles[i] || ('Grafiek ' + (i + 1)), y);
         }}
-        if (chartImages.length === 0) {{
+        if (validCharts.length === 0) {{
             setBodyItalic(doc, 10);
             doc.text('Grafieken zijn niet ingesloten.', 20, y);
             y += 8;
@@ -993,7 +1009,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             margin: {{ left: 20, right: 20 }},
         }});
 
-        // ============ KORTE TOELICHTING (zonder formules) ============
+        // ============ TOELICHTING ============
         doc.addPage();
         y = 25;
         y = drawSectionHeader(doc, '4', 'Toelichting', y);
@@ -1028,7 +1044,6 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             y += lines.length * 4.6 + 2;
         }});
 
-        // ============ VOETTEKST OP ALLE PAGINA'S ============
         const totalPages = doc.internal.getNumberOfPages();
         for (let i = 1; i <= totalPages; i++) {{
             doc.setPage(i);
@@ -1036,7 +1051,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
         }}
 
         doc.save('simulatiemodel_marktaandeel_2027_' + DATA.generated_at.replace(/[^0-9]/g, '') + '.pdf');
-        $status.textContent = '✅ PDF gedownload.';
+        $status.textContent = '✅ PDF gedownload (' + validCharts.length + ' grafieken).';
     }} catch (err) {{
         $status.textContent = '❌ Fout bij PDF: ' + err.message;
         console.error(err);
