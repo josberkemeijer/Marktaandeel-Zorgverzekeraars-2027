@@ -49,6 +49,15 @@ st.markdown("""
         color: #065f46;
         margin-bottom: 12px;
     }
+    .disclaimer-box {
+        background-color: #fef2f2;
+        border-left: 4px solid #dc2626;
+        padding: 10px 14px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        color: #7f1d1d;
+        margin-bottom: 12px;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -68,13 +77,16 @@ def voorbeeld(tekst: str) -> None:
     st.markdown(f'<div class="voorbeeld-box">{tekst}</div>', unsafe_allow_html=True)
 
 
+def disclaimer(tekst: str) -> None:
+    st.markdown(f'<div class="disclaimer-box">{tekst}</div>', unsafe_allow_html=True)
+
+
 def fig_naar_dict(fig: go.Figure) -> dict:
     """Veilige serialisatie van een Plotly-figuur naar een Python-dict.
     Vermijdt NaN/Infinity-problemen van json.loads(fig.to_json())."""
     try:
         return json.loads(fig.to_json(), parse_constant=lambda x: None)
     except Exception:
-        # Fallback: gebruik to_plotly_json() en vervang NaN door None
         return json.loads(
             json.dumps(fig.to_plotly_json(), default=str),
             parse_constant=lambda x: None,
@@ -442,7 +454,6 @@ for i, concern in enumerate(gevoeligheid_df["Grootste"].unique()):
         marker=dict(size=8),
         hovertemplate=f"{concern}<br>β=%{{x:.2f}}<br>Marktaandeel: %{{y:.2f}}%<extra></extra>",
     ))
-# GEEN add_vline meer — die wordt in de browser toegevoegd
 fig_sens.update_layout(
     xaxis_title="Prijsgevoeligheid β", yaxis_title="Marktaandeel grootste concern (%)",
     height=420, margin=dict(l=10, r=10, t=30, b=10),
@@ -512,7 +523,6 @@ for col in ["Marktaandeel_2026", "Marktaandeel_2027", "Verschil_Procentpunt",
             "Eff_Premie_2026", "Eff_Premie_2027", "Premie_Stijging"]:
     tabel_export[col] = tabel_export[col].round(2)
 
-# Veilige serialisatie van alle grafieken
 charts_payload = [
     {"title": "Marktaandeel 2026 vs. 2027 (%)", "spec": fig_naar_dict(fig_share)},
     {"title": "Verschuiving in procentpunten", "spec": fig_naar_dict(fig_pp)},
@@ -731,7 +741,6 @@ async function renderAllChartsToPng() {{
         container.appendChild(div);
 
         try {{
-            // Fix: gebruik Object.assign met nieuwe layout; behoud shapes indien aanwezig
             const rawLayout = (ch.spec && ch.spec.layout) ? JSON.parse(JSON.stringify(ch.spec.layout)) : {{}};
             const layout = Object.assign({{}}, rawLayout, {{
                 width: 900,
@@ -742,7 +751,6 @@ async function renderAllChartsToPng() {{
                 margin: {{ l: 65, r: 35, t: 35, b: 55 }},
             }});
 
-            // Voeg verticale lijn toe voor gevoeligheidsgrafiek (alleen in browser)
             if (ch.title && ch.title.indexOf('Gevoeligheidsanalyse') !== -1 && DATA.current_beta != null) {{
                 layout.shapes = (layout.shapes || []).concat([{{
                     type: 'line', x0: DATA.current_beta, x1: DATA.current_beta,
@@ -959,6 +967,19 @@ document.getElementById('btn-pdf').addEventListener('click', async function () {
             y += lines.length * 4.5 + 2;
         }});
 
+        y += 4;
+        y = drawSubHeader(doc, 'Disclaimer', y);
+        y = drawBody(doc,
+            'Dit rapport is ontwikkeld met behulp van DeepSeek als AI-assistent. De auteur ' +
+            'heeft de actuariële logica niet volledig gevalideerd en de scenario\'s niet ' +
+            'uitvoerig getest. De applicatie en de daarin getoonde uitkomsten zijn uitsluitend ' +
+            'bedoeld voor educatieve en communicatieve doeleinden. Het model is indicatief en ' +
+            'vormt op geen enkele wijze een voorspelling, advies of aanbeveling. De auteur ' +
+            'aanvaardt geen enkele aansprakelijkheid voor directe of indirecte schade, verliezen ' +
+            'of gevolgen die voortvloeien uit het gebruik van deze applicatie, de daarin getoonde ' +
+            'uitkomsten of de daaraan ontleende interpretaties. Gebruik van de applicatie is ' +
+            'geheel voor eigen risico.', y, 170);
+
         const totalPages = doc.internal.getNumberOfPages();
         for (let i = 1; i <= totalPages; i++) {{
             doc.setPage(i);
@@ -1079,6 +1100,24 @@ met een **Multinomial Logit (MNL)**-keuzemodel.
 Het model is **geschikt voor scenarioverkenning en communicatie**, niet voor precieze
 voorspellingen. Lees de uitkomsten als **indicatief**.
 """)
+
+# =========================================================
+# 11. Disclaimer — nieuw toegevoegd
+# =========================================================
+st.markdown("---")
+disclaimer(
+    "⚠️ <b>Disclaimer:</b> Dit project is ontwikkeld met behulp van DeepSeek als "
+    "AI-assistent. De auteur heeft de actuariële logica niet volledig gevalideerd "
+    "en de scenario's niet uitvoerig getest. Deze applicatie en de daarin getoonde "
+    "uitkomsten zijn uitsluitend bedoeld voor educatieve en communicatieve "
+    "doeleinden. Het model is indicatief en vormt op geen enkele wijze een "
+    "voorspelling, advies of aanbeveling — niet voor beleggingen, niet voor "
+    "verzekeringen en niet voor enige andere financiële of juridische beslissing. "
+    "De auteur aanvaardt <b>geen enkele aansprakelijkheid</b> voor directe of "
+    "indirecte schade, verliezen of gevolgen die voortvloeien uit het gebruik "
+    "van deze applicatie, de daarin getoonde uitkomsten of de daaraan ontleende "
+    "interpretaties. Gebruik van de applicatie is geheel voor eigen risico."
+)
 
 st.caption(
     "Model: Multinomial Logit met gewogen effectieve premie, service-score en bekendheid. "
