@@ -1,6 +1,7 @@
 # =========================================================
 # IMPORT-BLOK
 # =========================================================
+import base64
 import json
 from datetime import datetime
 
@@ -530,15 +531,33 @@ with tab4:
 
 
 # =========================================================
-# 9. EXPORT — volledig in de browser (PDF met grafieken)
+# 9. EXPORT — PDF met grafieken, KPI's en rustige typografie
 # =========================================================
 st.markdown("---")
 st.subheader("📄 Exporteer resultaten")
 uitleg(
-    "Beide exports worden **in je browser** gegenereerd. Je hoeft niets te installeren. "
-    "De PDF bevat een voorpagina, KPI-overzicht, alle grafieken, de detailtabel en de "
-    "modeltoelichting. De Excel bevat alle kolommen en de scenario-parameters."
+    "Beide exports worden **in je browser** gegenereerd. De PDF bevat een voorpagina, "
+    "KPI-overzicht, alle grafieken en de detailtabel. De Excel bevat alle kolommen en "
+    "de scenario-parameters."
 )
+
+
+def fig_naar_base64(fig) -> str | None:
+    """Zet een Plotly-figuur om naar base64-PNG. Retourneert None bij falen."""
+    try:
+        img_bytes = fig.to_image(format="png", width=1000, height=520, scale=2)
+        return base64.b64encode(img_bytes).decode("ascii")
+    except Exception:
+        return None
+
+
+chart_b64 = {
+    "share": fig_naar_base64(fig_share),
+    "pp": fig_naar_base64(fig_pp),
+    "mut": fig_naar_base64(fig_mut),
+    "wf": fig_naar_base64(fig_wf),
+    "sens": fig_naar_base64(fig_sens),
+}
 
 tabel_export = resultaat[[
     "Concern", "Verzekerden_2026", "Verzekerden_2027",
@@ -584,6 +603,7 @@ export_data = {
     },
     "rows": tabel_export.to_dict(orient="records"),
     "columns": list(tabel_export.columns),
+    "charts": chart_b64,
 }
 
 payload_json = json.dumps(export_data, ensure_ascii=False)
@@ -610,7 +630,6 @@ export_html = f"""
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
 const DATA = {payload_json};
 const $status = document.getElementById('status');
@@ -623,120 +642,115 @@ function fmtMoney(n) {{
 }}
 
 const C = {{
-    primary:   [12, 74, 110],
-    accent:    [14, 165, 233],
-    accentDk:  [3, 105, 161],
-    accentLt:  [224, 242, 254],
-    accentXlt: [240, 249, 255],
+    primary:   [15, 23, 42],
+    accent:    [30, 64, 175],
+    accentLt:  [219, 234, 254],
+    accentXlt: [239, 246, 255],
     muted:     [100, 116, 139],
     mutedLt:   [148, 163, 184],
-    green:     [22, 163, 74],
-    red:       [220, 38, 38],
-    amber:     [245, 158, 11],
+    text:      [51, 65, 85],
+    grid:      [226, 232, 240],
+    white:     [255, 255, 255],
+    zebra:     [248, 250, 252],
     amberLt:   [254, 243, 199],
     amberDk:   [120, 53, 15],
-    text:      [51, 65, 85],
-    grid:      [203, 213, 225],
-    white:     [255, 255, 255],
-    zebra:     [241, 245, 249]
 }};
 
-function drawSectionHeader(doc, nummer, titel, y) {{
-    doc.setFillColor(...C.accent);
-    doc.rect(14, y - 5, 2, 8, 'F');
+function setHeading(doc, size) {{
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.setTextColor(...C.accentDk);
-    doc.text(nummer + '. ' + titel, 18, y + 1);
-    doc.setDrawColor(...C.grid);
-    doc.setLineWidth(0.3);
-    doc.line(14, y + 5, 196, y + 5);
-    return y + 11;
+    doc.setFontSize(size);
+    doc.setTextColor(...C.primary);
 }}
-
-function drawSubHeader(doc, titel, y) {{
+function setSubheading(doc, size) {{
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...C.text);
-    doc.text(titel, 14, y);
-    return y + 4;
+    doc.setFontSize(size);
+    doc.setTextColor(...C.accent);
 }}
-
-function drawBodyText(doc, tekst, y, width) {{
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
+function setBody(doc, size) {{
+    doc.setFont("times", "normal");
+    doc.setFontSize(size);
     doc.setTextColor(...C.text);
-    const lines = doc.splitTextToSize(tekst, width || 182);
-    doc.text(lines, 14, y);
-    return y + lines.length * 4 + 2;
+}}
+function setBodyItalic(doc, size) {{
+    doc.setFont("times", "italic");
+    doc.setFontSize(size);
+    doc.setTextColor(...C.muted);
 }}
 
 function drawFooter(doc, pageNum, totalPages) {{
     doc.setDrawColor(...C.grid);
     doc.setLineWidth(0.3);
-    doc.line(14, 284, 196, 284);
+    doc.line(20, 282, 190, 282);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
+    doc.setFontSize(7.5);
     doc.setTextColor(...C.mutedLt);
-    doc.text('Simulatiemodel Marktaandeel Zorgverzekeraars 2027  ·  Rapport gegenereerd op ' + DATA.generated_at, 14, 288);
-    doc.text('Pagina ' + pageNum + ' van ' + totalPages, 196, 288, {{ align: 'right' }});
+    doc.text('Simulatiemodel Marktaandeel Zorgverzekeraars 2027', 20, 287);
+    doc.text(DATA.generated_at, 105, 287, {{ align: 'center' }});
+    doc.text('Pagina ' + pageNum + ' van ' + totalPages, 190, 287, {{ align: 'right' }});
 }}
 
-async function grabChartImages() {{
-    const plotlyDivs = document.querySelectorAll('.js-plotly-plot');
-    const images = [];
-    for (let i = 0; i < plotlyDivs.length && i < 4; i++) {{
-        try {{
-            const canvas = await html2canvas(plotlyDivs[i], {{
-                backgroundColor: '#ffffff',
-                scale: 2,
-                logging: false,
-                useCORS: true
-            }});
-            images.push(canvas.toDataURL('image/png'));
-        }} catch (e) {{
-            console.warn('Chart ' + i + ' kon niet worden vastgelegd:', e);
-            images.push(null);
-        }}
+function drawSectionHeader(doc, nummer, titel, y) {{
+    setSubheading(doc, 14);
+    doc.text(nummer + '.  ' + titel, 20, y);
+    doc.setDrawColor(...C.accent);
+    doc.setLineWidth(0.6);
+    doc.line(20, y + 3, 60, y + 3);
+    return y + 12;
+}}
+
+function drawSubHeader(doc, titel, y) {{
+    setHeading(doc, 10.5);
+    doc.text(titel, 20, y);
+    return y + 5;
+}}
+
+function drawBody(doc, tekst, y, width) {{
+    setBody(doc, 10);
+    const lines = doc.splitTextToSize(tekst, width || 170);
+    doc.text(lines, 20, y);
+    return y + lines.length * 4.6 + 3;
+}}
+
+function addChart(doc, b64, titel, y) {{
+    if (!b64) return y;
+    if (y > 210) {{
+        doc.addPage();
+        y = 25;
     }}
-    return images;
+    setHeading(doc, 10);
+    doc.text(titel, 20, y);
+    y += 4;
+    const imgW = 170;
+    const imgH = 88;
+    doc.addImage('data:image/png;base64,' + b64, 'PNG', 20, y, imgW, imgH);
+    return y + imgH + 8;
 }}
 
 document.getElementById('btn-pdf').addEventListener('click', async () => {{
     try {{
-        $status.textContent = 'Grafieken worden vastgelegd...';
-        const chartImages = await grabChartImages();
-
         $status.textContent = 'PDF wordt gegenereerd...';
         const {{ jsPDF }} = window.jspdf;
         const doc = new jsPDF({{ orientation: 'portrait', unit: 'mm', format: 'a4' }});
 
         // ============ VOORPAGINA ============
         doc.setFillColor(...C.accent);
-        doc.rect(0, 0, 210, 42, 'F');
-        doc.setFillColor(...C.accentDk);
-        doc.rect(0, 42, 210, 3, 'F');
+        doc.rect(20, 22, 3, 18, 'F');
 
-        doc.setTextColor(...C.white);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(22);
-        doc.text('Simulatiemodel Marktaandeel', 14, 20);
-        doc.text('Zorgverzekeraars 2027', 14, 29);
+        setHeading(doc, 22);
+        doc.text('Simulatiemodel Marktaandeel', 28, 30);
+        doc.text('Zorgverzekeraars 2027', 28, 40);
 
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(10);
-        doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 14, 37);
+        setBodyItalic(doc, 11);
+        doc.text('Scenario-analyse van verschuivingen in de zorgverzekeringsmarkt', 28, 48);
 
-        let y = 55;
-        doc.setTextColor(...C.primary);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.text('Rapportgegevens', 14, y);
-        y += 5;
-
+        let y = 70;
+        setHeading(doc, 12);
+        doc.text('Rapportgegevens', 20, y);
+        y += 6;
         doc.setDrawColor(...C.grid);
-        doc.line(14, y, 196, y);
-        y += 5;
+        doc.setLineWidth(0.3);
+        doc.line(20, y, 190, y);
+        y += 6;
 
         const meta = [
             ['Gegenereerd op', DATA.generated_at],
@@ -748,24 +762,18 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             ['Fusie ONVZ → VGZ', DATA.params.fusie_vgz_onvz ? 'Ja' : 'Nee'],
             ['Bevolkingsgroei', (DATA.params.bevolkingsgroei_pct > 0 ? '+' : '') + DATA.params.bevolkingsgroei_pct.toFixed(1) + '%'],
         ];
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
+        setBody(doc, 10);
         meta.forEach(([k, v]) => {{
             doc.setTextColor(...C.muted);
-            doc.text(k, 14, y);
+            doc.text(k, 20, y);
             doc.setTextColor(...C.text);
-            doc.text(String(v), 90, y);
-            y += 5;
+            doc.text(String(v), 85, y);
+            y += 5.5;
         }});
 
-        y += 4;
-        doc.setFillColor(...C.accentXlt);
-        doc.rect(14, y - 4, 182, 1, 'F');
-        y += 4;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.setTextColor(...C.primary);
-        doc.text('Managementsamenvatting', 14, y);
+        y += 8;
+        setHeading(doc, 12);
+        doc.text('Managementsamenvatting', 20, y);
         y += 6;
 
         const winnaar = DATA.kpi.winnaar;
@@ -780,25 +788,25 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             ' procentpunt). De totale markt groeit naar ' + fmtInt(DATA.kpi.totaal_2027) +
             ' verzekerden. Naar schatting stappen circa ' + fmtInt(DATA.kpi.overstappers) +
             ' verzekerden over. De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning.';
-        y = drawBodyText(doc, samenvatting, y, 182);
+        y = drawBody(doc, samenvatting, y, 170);
 
         if (DATA.params.fusie_vgz_onvz) {{
             y += 3;
             doc.setFillColor(...C.amberLt);
-            doc.rect(14, y - 4, 182, 14, 'F');
+            doc.rect(20, y - 3, 170, 13, 'F');
             doc.setFont("helvetica", "bold");
-            doc.setFontSize(9);
+            doc.setFontSize(8.5);
             doc.setTextColor(...C.amberDk);
             const fusieText = 'ONVZ is per 1-1-2027 opgegaan in VGZ. De 2026-cijfers van ONVZ (' +
                 fmtInt(DATA.params.onvz_deelportefeuille) + ' verzekerden) zijn bij VGZ opgeteld.';
-            doc.text(doc.splitTextToSize(fusieText, 174), 18, y + 2);
-            y += 18;
+            doc.text(doc.splitTextToSize(fusieText, 162), 23, y + 2);
+            y += 17;
         }}
 
-        // ============ PAGINA 2: KPI-OVERZICHT ============
+        // ============ PAGINA 2: KPI'S + GRAFIEKEN ============
         doc.addPage();
-        y = 20;
-        y = drawSectionHeader(doc, '1', 'Kerncijfers (KPI\\'s)', y);
+        y = 25;
+        y = drawSectionHeader(doc, '1', 'Kerncijfers', y);
 
         const kpiRows = [
             ['Totaal verzekerden 2027', fmtInt(DATA.kpi.totaal_2027) + ' verzekerden'],
@@ -810,45 +818,36 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             startY: y,
             head: [['KPI', 'Waarde']],
             body: kpiRows,
-            theme: 'grid',
-            headStyles: {{ fillColor: C.accentLt, textColor: C.primary, fontStyle: 'bold', fontSize: 9 }},
-            bodyStyles: {{ fontSize: 9, textColor: C.text }},
-            columnStyles: {{ 0: {{ fontStyle: 'bold', fillColor: C.accentXlt, cellWidth: 60 }}, 1: {{ cellWidth: 122 }} }},
-            margin: {{ left: 14, right: 14 }},
+            theme: 'plain',
+            headStyles: {{ font: 'helvetica', fontStyle: 'bold', fontSize: 9, textColor: C.primary, fillColor: C.accentXlt }},
+            bodyStyles: {{ font: 'times', fontSize: 10, textColor: C.text }},
+            columnStyles: {{ 0: {{ fontStyle: 'bold', cellWidth: 55 }}, 1: {{ cellWidth: 115 }} }},
+            styles: {{ cellPadding: 3, lineColor: C.grid, lineWidth: 0.2 }},
+            margin: {{ left: 20, right: 20 }},
         }});
-        y = doc.lastAutoTable.finalY + 8;
+        y = doc.lastAutoTable.finalY + 10;
 
-        // ============ GRAFIEKEN ============
         y = drawSectionHeader(doc, '2', 'Grafische analyse', y);
 
-        const chartTitles = [
-            'Marktaandeel 2026 vs. 2027 (%)',
-            'Verschuiving in procentpunten',
-            'Netto-mutatie verzekerden 2027',
-            'Opbouw van de markt: 2026 → 2027',
+        const chartMap = [
+            ['share', 'Marktaandeel 2026 vs. 2027 (%)'],
+            ['pp',    'Verschuiving in procentpunten'],
+            ['mut',   'Netto-mutatie verzekerden 2027'],
+            ['wf',    'Opbouw van de markt: 2026 → 2027'],
+            ['sens',  'Gevoeligheidsanalyse prijsgevoeligheid (β)'],
         ];
-
-        for (let i = 0; i < chartImages.length; i++) {{
-            if (!chartImages[i]) continue;
-            if (y > 235) {{
-                doc.addPage();
-                y = 20;
-            }}
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(10);
-            doc.setTextColor(...C.text);
-            doc.text(chartTitles[i] || ('Grafiek ' + (i + 1)), 14, y);
-            y += 4;
-
-            const imgW = 182;
-            const imgH = 91;
-            doc.addImage(chartImages[i], 'PNG', 14, y, imgW, imgH);
-            y += imgH + 8;
+        for (const [key, title] of chartMap) {{
+            y = addChart(doc, DATA.charts[key], title, y);
+        }}
+        if (!DATA.charts.share && !DATA.charts.pp && !DATA.charts.mut) {{
+            setBodyItalic(doc, 10);
+            doc.text('Grafieken zijn niet ingesloten (kaleido niet beschikbaar).', 20, y);
+            y += 8;
         }}
 
         // ============ DETAILTABEL ============
         doc.addPage();
-        y = 20;
+        y = 25;
         y = drawSectionHeader(doc, '3', 'Detailoverzicht per concern', y);
 
         const body = DATA.rows.map(r => [
@@ -868,78 +867,53 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {{
             head: [['Concern', 'Verz. 2026', 'Verz. 2027', 'Aand. 2026', 'Aand. 2027', 'Δ %-pt', 'Netto mut.', 'Eff. premie', 'Premie stijg.']],
             body: body,
             theme: 'striped',
-            headStyles: {{ fillColor: C.accent, textColor: C.white, fontStyle: 'bold', fontSize: 8 }},
-            bodyStyles: {{ fontSize: 7.5, textColor: C.text }},
+            headStyles: {{ font: 'helvetica', fontStyle: 'bold', fontSize: 8, textColor: C.white, fillColor: C.accent }},
+            bodyStyles: {{ font: 'times', fontSize: 8.5, textColor: C.text }},
             alternateRowStyles: {{ fillColor: C.zebra }},
+            styles: {{ cellPadding: 2, lineColor: C.grid, lineWidth: 0.15 }},
             columnStyles: {{
                 1: {{ halign: 'right' }}, 2: {{ halign: 'right' }},
                 3: {{ halign: 'right' }}, 4: {{ halign: 'right' }},
                 5: {{ halign: 'right' }}, 6: {{ halign: 'right' }},
                 7: {{ halign: 'right' }}, 8: {{ halign: 'right' }},
             }},
-            margin: {{ left: 14, right: 14 }},
+            margin: {{ left: 20, right: 20 }},
         }});
 
-        // ============ TOELICHTING ============
+        // ============ KORTE TOELICHTING (zonder formules) ============
         doc.addPage();
-        y = 20;
-        y = drawSectionHeader(doc, '4', 'Modeltoelichting', y);
+        y = 25;
+        y = drawSectionHeader(doc, '4', 'Toelichting', y);
 
-        y = drawSubHeader(doc, 'Werking van het model', y);
-        y = drawBodyText(doc,
-            'Het model simuleert de verschuiving van marktaandelen met behulp van een ' +
-            'Multinomial Logit (MNL)-keuzemodel. Elke verzekeraar heeft een effectieve ' +
-            'maandpremie (gewogen gemiddelde van budget- en hoofdpolis), een service-score ' +
-            'en een bekendheidsterm (log van het aantal verzekerden).', y);
-        y += 2;
-
-        y = drawSubHeader(doc, 'Stap 1 — Effectieve premie', y);
-        y = drawBodyText(doc,
-            'Eff_Premie = gewicht_budget × Budgetpolis + (1 − gewicht_budget) × Hoofdpools', y);
-        y += 2;
-
-        y = drawSubHeader(doc, 'Stap 2 — Overstapkans (churn)', y);
-        y = drawBodyText(doc,
-            'overstapkans = basis_overstapkans + schrik_effect × (relatieve_stijging / 10). ' +
-            'De basis_overstapkans is de slider Overstappercentage. De relatieve_stijging is ' +
-            'hoeveel euro per maand de premiestijging boven het marktgemiddelde ligt. Het ' +
-            'schrik_effect is het percentage extra overstapkans per €10/maand boven het gemiddelde.', y);
-        y += 2;
-
-        y = drawSubHeader(doc, 'Stap 3 — Instroom via softmax', y);
-        y = drawBodyText(doc,
-            'Utility = −β × Eff_Premie_2027 + γ × Service_Score + δ × log(omvang). ' +
-            'De kans dat een overstapper voor verzekeraar i kiest is de softmax van de utility\\'s. ' +
-            'δ is een vaste waarde (0,25); β en γ komen uit de sliders.', y);
-        y += 2;
-
-        y = drawSubHeader(doc, 'Stap 4 — Eindstand 2027', y);
-        y = drawBodyText(doc, 'Verzekerden_2027 = blijvers + instroom.', y);
+        y = drawBody(doc,
+            'Dit rapport is gebaseerd op een simulatiemodel dat de verschuiving van ' +
+            'marktaandelen tussen zorgverzekeraars in 2027 schat. Het model weegt de ' +
+            'effectieve maandpremie (gewogen gemiddelde van budget- en hoofdpolis), ' +
+            'de service-score en de naamsbekendheid van elke verzekeraar. ' +
+            'Overstappers verdelen zich over de verzekeraars op basis van deze factoren.', y, 170);
         y += 4;
 
-        y = drawSubHeader(doc, 'Belangrijke aannames en beperkingen', y);
-        const beperkingen = [
+        y = drawBody(doc,
+            'De scenario-parameters (overstappercentage, prijsgevoeligheid, schrik-effect, ' +
+            'service-belang en bevolkingsgroei) zijn instelbaar via de schuifbalken in de app. ' +
+            'De uitkomsten zijn indicatief en bedoeld voor scenarioverkenning en communicatie. ' +
+            'Het model houdt geen rekening met dynamische reacties van verzekeraars op ' +
+            'marktaandeelverlies of met segmentatie naar klanttype.', y, 170);
+        y += 6;
+
+        y = drawSubHeader(doc, 'Belangrijke aannames', y);
+        const aannames = [
             'ONVZ is bij een actieve fusie in beide jaren bij VGZ opgeteld, zodat de vergelijking 2026 vs. 2027 zuiver is.',
-            'MNL veronderstelt IIA (onafhankelijkheid van irrelevante alternatieven).',
-            'Bekendheid = log(omvang) is een proxy; regionale merken kunnen worden onderschat.',
-            'Eén vaste β voor alle overstappers — segmentatie (prijsjagers vs. merklojaal) ontbreekt.',
-            'Geen dynamisch evenwicht: verzekeraars reageren niet op verlies met nieuwe premies.',
-            'Churn is deels deterministisch: lineaire optelling van effecten.',
+            'Overstappers reageren op prijs, service en bekendheid; overige factoren blijven buiten beschouwing.',
+            'De markt groeit met het ingestelde bevolkingsgroeipercentage; er is geen dynamisch evenwicht.',
+            'De uitkomsten zijn indicatief en geen beleggings- of verzekeringsadvies.',
         ];
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        doc.setTextColor(...C.text);
-        beperkingen.forEach(b => {{
-            const lines = doc.splitTextToSize('•  ' + b, 178);
-            doc.text(lines, 16, y);
-            y += lines.length * 4 + 1;
+        setBody(doc, 10);
+        aannames.forEach(a => {{
+            const lines = doc.splitTextToSize('•  ' + a, 166);
+            doc.text(lines, 22, y);
+            y += lines.length * 4.6 + 2;
         }});
-        y += 4;
-
-        y = drawSubHeader(doc, 'Conclusie', y);
-        y = drawBodyText(doc,
-            'Het model is geschikt voor scenarioverkenning en communicatie, niet voor precieze ' +
-            'voorspellingen. Lees de uitkomsten als indicatief.', y);
 
         // ============ VOETTEKST OP ALLE PAGINA'S ============
         const totalPages = doc.internal.getNumberOfPages();
