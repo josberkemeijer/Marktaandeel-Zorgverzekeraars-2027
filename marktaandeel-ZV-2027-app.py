@@ -11,6 +11,14 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
+# Bezoekersteller: goatcounter 
+from streamlit_analytics import track
+
+track(
+    app_name="marktaandeel-zv-2027",
+    page_name="home"
+)
+
 # =========================================================
 # 0. Pagina-configuratie
 # =========================================================
