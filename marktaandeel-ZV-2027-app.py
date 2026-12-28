@@ -12,7 +12,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # Bezoekersteller: goatcounter 
-from streamlit_analytics import track
+from streamlit-analytics import track
 
 track(
     app_name="marktaandeel-zv-2027",
